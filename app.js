@@ -439,6 +439,7 @@
     if (renderedTab !== tab) {
       renderedTab = tab;
       main.scrollTop = 0;
+      window.scrollTo(0, 0);
     }
   }
 
@@ -710,39 +711,22 @@
     navigator.serviceWorker.register("./sw.js").catch(() => {});
   }
 
-  /* iOS standalone positions position:fixed;bottom:0 against a layout viewport
-     that drifts once a tall screen full of inputs is open. Size the shell to
-     the visual viewport instead, and scroll only <main>. */
-  function pinShell(reveal) {
-    const app = document.querySelector(".app");
-    const vv = window.visualViewport;
-    if (!app || !vv) return;
-    app.style.top = vv.offsetTop + "px";
-    app.style.height = vv.height + "px";
-    if (reveal) revealField(document.activeElement);
-  }
-
+  /* Scroll the focused field above the fixed tab bar. The shell itself is not
+     resized from the visual viewport; iOS standalone reports a short, stale
+     height there and that left a dead band under the tabs. */
   function revealField(el) {
-    if (!el || !main.contains(el)) return;
-    if (el.tagName !== "INPUT" && el.tagName !== "TEXTAREA") return;
-    const margin = 12;
-    const elRect = el.getBoundingClientRect();
-    const scRect = main.getBoundingClientRect();
-    if (elRect.bottom > scRect.bottom - margin) {
-      main.scrollTop += elRect.bottom - (scRect.bottom - margin);
-    } else if (elRect.top < scRect.top + margin) {
-      main.scrollTop -= scRect.top + margin - elRect.top;
-    }
+    if (!el || el.tagName !== "INPUT" && el.tagName !== "TEXTAREA") return;
+    if (!main.contains(el)) return;
+    const tab = document.querySelector(".tabs");
+    const header = document.querySelector(".header");
+    const rect = el.getBoundingClientRect();
+    const limitBottom = (tab ? tab.getBoundingClientRect().top : window.innerHeight) - 12;
+    const limitTop = (header ? header.getBoundingClientRect().bottom : 0) + 12;
+    let delta = 0;
+    if (rect.bottom > limitBottom) delta = rect.bottom - limitBottom;
+    else if (rect.top < limitTop) delta = rect.top - limitTop;
+    if (delta) window.scrollBy(0, delta);
   }
 
-  function bindViewport() {
-    const vv = window.visualViewport;
-    if (!vv) return;
-    vv.addEventListener("resize", () => pinShell(true));
-    vv.addEventListener("scroll", () => pinShell(false));
-    window.addEventListener("orientationchange", () => pinShell(true));
-    pinShell(false);
-  }
-
-  bindViewport();
+  window.addEventListener("resize", () => revealField(document.activeElement));
 })();
