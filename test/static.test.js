@@ -37,4 +37,13 @@ test("pages assets use relative paths and standalone display", () => {
     assert.ok(fs.existsSync(path.join(root, icon.src.slice(2))), icon.src);
   }
   assert.ok(fs.existsSync(path.join(root, "icons/apple-touch-icon.png")));
+
+  const css = read("styles.css");
+  assert.match(html, /viewport-fit=cover/);
+  assert.match(html, /interactive-widget=resizes-content/);
+  assert.match(css, /\.tabs\s*\{[^}]*env\(safe-area-inset-bottom\)/s);
+  assert.doesNotMatch(css, /transform:\s*translateX/);
+  assert.match(app, /visualViewport/);
+  assert.match(app, /class="workout-foot"/);
+  assert.match(sw, /bellwork-shell-v2/);
 });
