@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="description" content="Bellwork is a kettlebell workout tracker. Log sets, follow the plan, and rest between rounds." />
+  <meta name="theme-color" content="#141210" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Bellwork" />
+  <title>Bellwork</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+  <link rel="icon" href="./icons/icon-192.png" type="image/png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app">
+    <header class="header">
+      <div class="brand">
+        <span class="mark" aria-hidden="true">B</span>
+        <div>
+          <strong>Bellwork</strong>
+          <span class="brand-sub">Kettlebell</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button type="button" class="timer-btn" data-action="open-timer" aria-label="Rest timer">
+          <span class="timer-kicker">Rest</span>
+          <span id="timer-readout">1:15</span>
+        </button>
+        <button type="button" class="icon-btn" data-action="open-settings" aria-label="Settings">
+          <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+            <path fill="currentColor" d="M19.4 13.5a7.7 7.7 0 0 0 .1-1.5 7.7 7.7 0 0 0-.1-1.5l2-1.6a.5.5 0 0 0 .1-.6l-1.9-3.3a.5.5 0 0 0-.6-.2l-2.4 1a7.4 7.4 0 0 0-2.6-1.5l-.4-2.5a.5.5 0 0 0-.5-.4h-3.8a.5.5 0 0 0-.5.4l-.4 2.5a7.4 7.4 0 0 0-2.6 1.5l-2.4-1a.5.5 0 0 0-.6.2L2.5 8.3a.5.5 0 0 0 .1.6l2 1.6a7.7 7.7 0 0 0 0 3l-2 1.6a.5.5 0 0 0-.1.6l1.9 3.3a.5.5 0 0 0 .6.2l2.4-1a7.4 7.4 0 0 0 2.6 1.5l.4 2.5a.5.5 0 0 0 .5.4h3.8a.5.5 0 0 0 .5-.4l.4-2.5a7.4 7.4 0 0 0 2.6-1.5l2.4 1a.5.5 0 0 0 .6-.2l1.9-3.3a.5.5 0 0 0-.1-.6l-2-1.6zM12 15.5A3.5 3.5 0 1 1 12 8a3.5 3.5 0 0 1 0 7.5z"/>
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <main id="main"></main>
+
+    <nav class="tabs" aria-label="Sections">
+      <button type="button" data-action="tab" data-tab="today">Today</button>
+      <button type="button" data-action="tab" data-tab="workout">
+        Workout
+        <span id="workout-dot" class="dot" hidden></span>
+      </button>
+      <button type="button" data-action="tab" data-tab="progress">Progress</button>
+      <button type="button" data-action="tab" data-tab="plans">Plans</button>
+    </nav>
+  </div>
+
+  <div id="timer-sheet" class="overlay" hidden>
+    <div class="backdrop" data-action="close-timer"></div>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="timer-title">
+      <div class="sheet-grab"></div>
+      <h2 id="timer-title">Rest</h2>
+      <p id="timer-hint" class="muted"></p>
+      <div class="ring" id="timer-ring" style="--p: 1">
+        <div class="ring-face">
+          <div id="timer-clock" class="clock">1:15</div>
+        </div>
+      </div>
+      <div class="preset-row">
+        <button type="button" data-action="timer-preset" data-seconds="60">60s</button>
+        <button type="button" data-action="timer-preset" data-seconds="75">75s</button>
+        <button type="button" data-action="timer-preset" data-seconds="90">90s</button>
+      </div>
+      <p class="fine">Days 1 and 2 default to 75 seconds. Day 3 defaults to 90.</p>
+      <div class="row-actions">
+        <button type="button" class="btn ghost" data-action="timer-adjust" data-delta="-15">−15</button>
+        <button type="button" class="btn primary" id="timer-toggle" data-action="timer-toggle">Start</button>
+        <button type="button" class="btn ghost" data-action="timer-adjust" data-delta="15">+15</button>
+      </div>
+      <button type="button" class="btn block ghost" data-action="timer-reset">Reset</button>
+    </div>
+  </div>
+
+  <div id="settings-sheet" class="overlay" hidden>
+    <div class="backdrop" data-action="close-settings"></div>
+    <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div class="sheet-grab"></div>
+      <h2 id="settings-title">Settings</h2>
+      <p class="label">Units</p>
+      <div class="segment" role="group" aria-label="Weight units">
+        <button type="button" data-action="unit" data-unit="lb">lb</button>
+        <button type="button" data-action="unit" data-unit="kg">kg</button>
+      </div>
+      <p class="fine">Weights stay in the unit you typed. Switching only changes how they are shown.</p>
+      <p class="label">Backup</p>
+      <div class="stack">
+        <button type="button" class="btn block" data-action="export">Export JSON</button>
+        <button type="button" class="btn block" data-action="import">Import JSON</button>
+        <input id="import-file" type="file" accept="application/json,.json" hidden />
+      </div>
+      <p class="fine">Everything lives in this browser under <code>bellwork.v1</code>. Nothing is uploaded.</p>
+      <button type="button" class="btn block ghost" data-action="close-settings">Close</button>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" hidden role="status" aria-live="polite"></div>
+
+  <script src="./model.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>
