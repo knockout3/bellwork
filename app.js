@@ -342,12 +342,14 @@
       }
       html += `</article>`;
     });
-    html += `<label class="field" style="margin-top:14px"><span>Notes</span>
-      <textarea data-field="notes" maxlength="500" placeholder="How it felt">${esc(session.notes)}</textarea>
-    </label>`;
-    html += `<div class="btn-row" style="margin-top:14px">
-      <button type="button" class="btn primary" data-action="finish">Finish</button>
-      <button type="button" class="btn danger" data-action="discard">Discard</button>
+    html += `<div class="workout-foot">
+      <label class="field"><span>Notes</span>
+        <textarea data-field="notes" maxlength="500" placeholder="How it felt">${esc(session.notes)}</textarea>
+      </label>
+      <div class="btn-row">
+        <button type="button" class="btn primary" data-action="finish">Finish</button>
+        <button type="button" class="btn danger" data-action="discard">Discard</button>
+      </div>
     </div>`;
     main.innerHTML = html;
   }
@@ -436,7 +438,7 @@
     if (location.hash !== "#" + tab) history.replaceState(null, "", "#" + tab);
     if (renderedTab !== tab) {
       renderedTab = tab;
-      window.scrollTo(0, 0);
+      main.scrollTop = 0;
     }
   }
 
@@ -685,6 +687,12 @@
     if (event.key === "Escape") closeSheets();
   });
   document.addEventListener("pointerdown", primeAudio);
+  document.addEventListener("focusin", (event) => {
+    const el = event.target;
+    if (!el || !el.matches || !el.matches("input, textarea")) return;
+    revealField(el);
+    setTimeout(() => revealField(el), 350);
+  });
   window.addEventListener("storage", (event) => {
     if (event.key !== M.STORAGE_KEY) return;
     state = load();
@@ -701,4 +709,40 @@
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("./sw.js").catch(() => {});
   }
+
+  /* iOS standalone positions position:fixed;bottom:0 against a layout viewport
+     that drifts once a tall screen full of inputs is open. Size the shell to
+     the visual viewport instead, and scroll only <main>. */
+  function pinShell(reveal) {
+    const app = document.querySelector(".app");
+    const vv = window.visualViewport;
+    if (!app || !vv) return;
+    app.style.top = vv.offsetTop + "px";
+    app.style.height = vv.height + "px";
+    if (reveal) revealField(document.activeElement);
+  }
+
+  function revealField(el) {
+    if (!el || !main.contains(el)) return;
+    if (el.tagName !== "INPUT" && el.tagName !== "TEXTAREA") return;
+    const margin = 12;
+    const elRect = el.getBoundingClientRect();
+    const scRect = main.getBoundingClientRect();
+    if (elRect.bottom > scRect.bottom - margin) {
+      main.scrollTop += elRect.bottom - (scRect.bottom - margin);
+    } else if (elRect.top < scRect.top + margin) {
+      main.scrollTop -= scRect.top + margin - elRect.top;
+    }
+  }
+
+  function bindViewport() {
+    const vv = window.visualViewport;
+    if (!vv) return;
+    vv.addEventListener("resize", () => pinShell(true));
+    vv.addEventListener("scroll", () => pinShell(false));
+    window.addEventListener("orientationchange", () => pinShell(true));
+    pinShell(false);
+  }
+
+  bindViewport();
 })();

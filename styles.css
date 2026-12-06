@@ -19,12 +19,16 @@
 
 html, body {
   margin: 0;
+  height: 100%;
   background: var(--bg);
   color: var(--text);
+  overflow: hidden;
 }
 
 body {
-  min-height: 100dvh;
+  position: fixed;
+  inset: 0;
+  width: 100%;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -43,30 +47,32 @@ button {
 }
 
 .app {
-  width: min(480px, 100%);
-  margin: 0 auto;
-  min-height: 100dvh;
-}
-
-.header, .tabs {
   position: fixed;
-  left: 50%;
-  transform: translateX(-50%);
+  top: 0;
+  left: 0;
+  right: 0;
+  margin-inline: auto;
   width: min(480px, 100%);
-  z-index: 20;
-  background: rgba(20, 18, 16, 0.94);
-  backdrop-filter: blur(10px);
+  height: 100%;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg);
 }
 
 .header {
-  top: 0;
+  position: relative;
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  height: var(--header-h);
+  min-height: var(--header-h);
   padding: env(safe-area-inset-top) 14px 0;
   border-bottom: 1px solid var(--line);
+  background: rgba(20, 18, 16, 0.96);
+  z-index: 2;
 }
 
 .header::before {
@@ -170,17 +176,26 @@ button {
 }
 
 main {
-  padding: calc(var(--header-h) + 16px) 16px calc(var(--tab-h) + 18px);
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding: 16px 16px 24px;
+  scroll-padding-top: 8px;
+  scroll-padding-bottom: 16px;
 }
 
 .tabs {
-  bottom: 0;
-  height: var(--tab-h);
+  flex: none;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
-  padding: 6px 8px env(safe-area-inset-bottom);
-  border-top: 1px solid var(--line);
   gap: 4px;
+  padding: 6px 8px calc(8px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  background: #141210;
+  z-index: 2;
 }
 
 .tabs button {
@@ -460,7 +475,7 @@ textarea { min-height: 72px; resize: vertical; }
 .overlay[hidden] { display: none; }
 
 .overlay {
-  position: fixed;
+  position: absolute;
   inset: 0;
   z-index: 40;
   display: grid;
@@ -483,7 +498,7 @@ textarea { min-height: 72px; resize: vertical; }
   border-radius: 20px 20px 0 0;
   padding: 8px 16px calc(16px + env(safe-area-inset-bottom));
   box-shadow: 0 -16px 50px rgba(0, 0, 0, 0.4);
-  max-height: min(92dvh, 720px);
+  max-height: min(92%, 720px);
   overflow: auto;
 }
 
@@ -553,18 +568,23 @@ code {
 .toast[hidden] { display: none; }
 
 .toast {
-  position: fixed;
-  left: 50%;
-  bottom: calc(var(--tab-h) + 12px);
-  transform: translateX(-50%);
-  width: min(440px, calc(100% - 24px));
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: calc(74px + env(safe-area-inset-bottom));
   background: #2c241c;
   border: 1px solid var(--accent);
   color: var(--text);
   border-radius: 12px;
   padding: 12px 14px;
-  z-index: 50;
+  z-index: 30;
   text-align: center;
+}
+
+.workout-foot {
+  margin-top: 16px;
+  display: grid;
+  gap: 12px;
 }
 
 .check-row {

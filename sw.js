@@ -1,5 +1,5 @@
 /* App-shell cache. Paths are relative so the worker stays inside /bellwork/ on GitHub Pages. */
-const CACHE = "bellwork-shell-v1";
+const CACHE = "bellwork-shell-v2";
 const ASSETS = [
   "./",
   "./index.html",
