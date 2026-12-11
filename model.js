@@ -64,6 +64,60 @@
       ],
     },
     {
+      id: "full-body-30",
+      group: "standalone",
+      name: "30-Minute Full Body",
+      rounds: 5,
+      restLabel: "EMOM",
+      restDefault: 60,
+      summary: "30 min · EMOM · one kettlebell",
+      cue: "Do the reps at the start of each minute, then rest. Minute 6 is a full rest. Five rounds is 30 minutes.",
+      emom: { interval: 60, roundMinutes: 6 },
+      exercises: [
+        {
+          name: "Push-ups",
+          prescription: "10",
+          tracking: "reps",
+          target: 10,
+          weighted: false,
+          minute: 1,
+          note: "Minute 1 · bodyweight",
+        },
+        {
+          name: "Two-hand swings",
+          prescription: "10",
+          tracking: "reps",
+          target: 10,
+          minute: 2,
+          note: "Minute 2 · two-handed kettlebell swings",
+        },
+        {
+          name: "Goblet squats",
+          prescription: "10",
+          tracking: "reps",
+          target: 10,
+          minute: 3,
+          note: "Minute 3 · hold the bell at chest height",
+        },
+        {
+          name: "Rows",
+          prescription: "5/side",
+          tracking: "reps-side",
+          target: 5,
+          minute: 4,
+          note: "Minute 4 · bent-over single-arm rows, 5 each side",
+        },
+        {
+          name: "Two-hand press",
+          prescription: "10",
+          tracking: "reps",
+          target: 10,
+          minute: 5,
+          note: "Minute 5 · standing two-handed overhead press",
+        },
+      ],
+    },
+    {
       id: "kb-warmup",
       group: "warmup",
       name: "Kettlebell warm-up",
@@ -335,6 +389,71 @@
     return m + ":" + String(r).padStart(2, "0");
   }
 
+  /* Where an EMOM clock is in the circuit. elapsedSeconds is from the start. */
+  function emomPosition(elapsedSeconds, plan) {
+    const em = plan && plan.emom ? plan.emom : {};
+    const interval = em.interval > 0 ? em.interval : 60;
+    const roundMinutes = em.roundMinutes > 0 ? em.roundMinutes : 6;
+    const rounds = plan && plan.rounds > 0 ? plan.rounds : 1;
+    const total = interval * roundMinutes * rounds;
+    const raw = Number(elapsedSeconds);
+    const elapsed = Math.min(total, Math.max(0, Math.floor(Number.isFinite(raw) ? raw : 0)));
+    const done = total > 0 && elapsed >= total;
+    const roundLength = interval * roundMinutes;
+    let round = 1;
+    let minute = 1;
+    let remaining = interval;
+    if (done) {
+      round = rounds;
+      minute = roundMinutes;
+      remaining = 0;
+    } else {
+      round = Math.floor(elapsed / roundLength) + 1;
+      const intoRound = elapsed % roundLength;
+      minute = Math.floor(intoRound / interval) + 1;
+      remaining = interval - (intoRound % interval);
+    }
+    const exercises = plan && Array.isArray(plan.exercises) ? plan.exercises : [];
+    const exercise = exercises.find((ex) => ex.minute === minute) || null;
+    return {
+      elapsed: elapsed,
+      total: total,
+      done: done,
+      round: round,
+      rounds: rounds,
+      minute: minute,
+      minutes: roundMinutes,
+      remaining: remaining,
+      resting: !exercise,
+      name: done ? "Done" : exercise ? exercise.name : "Rest",
+    };
+  }
+
+  function stationDetail(ex) {
+    if (!ex || ex.target == null) return "";
+    if (ex.tracking === "reps-side") return ex.target + "/side";
+    if (ex.tracking === "seconds-side") return ex.target + "s/side";
+    if (ex.tracking === "minutes") return ex.target + " min";
+    if (ex.tracking === "check") return "";
+    return ex.target + " reps";
+  }
+
+  /* Work minutes from the plan, plus the full rest minute that is not logged. */
+  function circuitStations(plan) {
+    if (!plan || !plan.emom) return null;
+    const stations = (plan.exercises || []).map((ex) => ({
+      minute: ex.minute,
+      name: ex.name,
+      detail: stationDetail(ex),
+    }));
+    const restMinute = plan.emom.roundMinutes;
+    if (!stations.some((station) => station.minute === restMinute)) {
+      stations.push({ minute: restMinute, name: "Rest", detail: "Full minute" });
+    }
+    stations.sort((a, b) => a.minute - b.minute);
+    return stations;
+  }
+
   return {
     STORAGE_KEY: STORAGE_KEY,
     PLANS: PLANS,
@@ -351,5 +470,7 @@
     trackingLabel: trackingLabel,
     formatClock: formatClock,
     showsWeight: showsWeight,
+    emomPosition: emomPosition,
+    circuitStations: circuitStations,
   };
 });

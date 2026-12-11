@@ -8,12 +8,12 @@ Open `index.html`, or serve this folder (`python3 -m http.server`) and add it to
 
 ## Screens
 
-- **Today** — the next strength day (Day 1 → Day 2 → Day 3) and the warm-ups
-- **Workout** — log sets, reps, and weight for the session in progress
+- **Today** — the next strength day (Day 1 → Day 2 → Day 3), the standalone 30-minute full body, and the warm-ups
+- **Workout** — log sets, reps, and weight for the session in progress. The 30-minute full body has a 60-second EMOM clock on this screen
 - **Progress** — history of finished workouts
-- **Plans** — read-only Day 1–3, the kettlebell warm-up, the 5-minute range warm-up, and 10-minute Mobility A
+- **Plans** — read-only Day 1–3, the standalone 30-minute full body, the kettlebell warm-up, the 5-minute range warm-up, and 10-minute Mobility A
 
-The rest timer is in the header on every screen. It defaults to 75 seconds on Days 1 and 2, and 90 seconds on Day 3. Settings cover pounds or kilograms, plus JSON export and import.
+The rest timer is in the header on every screen. It defaults to 75 seconds on Days 1 and 2, and 90 seconds on Day 3. The 30-minute full body is not part of that rotation. Its clock counts each minute of a 6-minute circuit (five work minutes and one rest) for 5 rounds. Settings cover pounds or kilograms, plus JSON export and import.
 
 ## Tests
 

@@ -23,6 +23,15 @@
     endsAt: 0,
   };
 
+  /* Separate from the header rest timer. Banked seconds survive pause. */
+  const emom = {
+    running: false,
+    banked: 0,
+    startedAt: 0,
+    mark: "",
+    armed: false,
+  };
+
   function esc(value) {
     return String(value == null ? "" : value)
       .replace(/&/g, "&amp;")
@@ -114,19 +123,21 @@
   }
 
   function tick() {
-    if (!timer.running) return;
-    const left = Math.max(0, Math.round((timer.endsAt - Date.now()) / 1000));
-    if (left !== timer.remaining) {
-      timer.remaining = left;
-      updateTimerDom();
+    if (timer.running) {
+      const left = Math.max(0, Math.round((timer.endsAt - Date.now()) / 1000));
+      if (left !== timer.remaining) {
+        timer.remaining = left;
+        updateTimerDom();
+      }
+      if (left <= 0) {
+        timer.running = false;
+        timer.remaining = 0;
+        updateTimerDom();
+        chime();
+        toast("Rest complete");
+      }
     }
-    if (left <= 0) {
-      timer.running = false;
-      timer.remaining = 0;
-      updateTimerDom();
-      chime();
-      toast("Rest complete");
-    }
+    syncEmom();
   }
 
   function updateTimerDom() {
@@ -228,6 +239,113 @@
     });
   }
 
+  function emomElapsed() {
+    let seconds = emom.banked;
+    if (emom.running) seconds += (Date.now() - emom.startedAt) / 1000;
+    return seconds;
+  }
+
+  function resetEmom() {
+    emom.running = false;
+    emom.banked = 0;
+    emom.startedAt = 0;
+    emom.mark = "";
+    emom.armed = false;
+  }
+
+  function activeEmomPlan() {
+    if (!state.active) return null;
+    const plan = M.planById(state.active.planId);
+    if (!plan || !plan.emom) return null;
+    return plan;
+  }
+
+  function syncEmom() {
+    const plan = activeEmomPlan();
+    if (!plan) return;
+    const pos = M.emomPosition(emomElapsed(), plan);
+    const mark = pos.done ? "done" : pos.round + ":" + pos.minute;
+    if (emom.armed && mark !== emom.mark) {
+      chime();
+      if (pos.done) toast("30 minutes complete");
+      else toast("Round " + pos.round + " · " + pos.name);
+    }
+    emom.mark = mark;
+    if (pos.done) {
+      emom.running = false;
+      emom.banked = pos.total;
+    }
+    emom.armed = emom.running;
+    updateEmomDom();
+  }
+
+  function updateEmomDom() {
+    const plan = activeEmomPlan();
+    const clock = document.getElementById("emom-clock");
+    if (!plan || !clock) return;
+    const pos = M.emomPosition(emomElapsed(), plan);
+    clock.textContent = pos.done ? "0:00" : M.formatClock(pos.remaining);
+    const round = document.getElementById("emom-round");
+    if (round) {
+      round.textContent = pos.done ? "Complete" : "Round " + pos.round + " of " + pos.rounds;
+    }
+    const station = document.getElementById("emom-station");
+    if (station) station.textContent = pos.name;
+    const detail = document.getElementById("emom-detail");
+    if (detail) {
+      detail.textContent = pos.done
+        ? "30 minutes"
+        : "Minute " + pos.minute + " · " + M.formatClock(pos.total - pos.elapsed) + " left";
+    }
+    document.querySelectorAll("[data-emom-minute]").forEach((row) => {
+      const minute = Number(row.dataset.emomMinute);
+      row.classList.toggle("now", !pos.done && minute === pos.minute);
+      row.classList.toggle("done", pos.done || minute < pos.minute);
+    });
+    document.querySelectorAll(".ex[data-minute]").forEach((card) => {
+      card.classList.toggle("is-current", !pos.done && Number(card.dataset.minute) === pos.minute);
+    });
+    const toggle = document.getElementById("emom-toggle");
+    if (toggle) {
+      if (emom.running) toggle.textContent = "Pause";
+      else if (pos.done) toggle.textContent = "Restart";
+      else if (pos.elapsed > 0) toggle.textContent = "Resume";
+      else toggle.textContent = "Start";
+    }
+  }
+
+  function circuitList(plan) {
+    const stations = M.circuitStations(plan);
+    if (!stations) return `<ul class="list">${plan.exercises.map(exerciseLine).join("")}</ul>`;
+    return `<ul class="list">${stations
+      .map((station) => `<li><span>${station.minute} · ${esc(station.name)}</span><span>${esc(station.detail)}</span></li>`)
+      .join("")}</ul>`;
+  }
+
+  function emomMarkup(plan) {
+    const stations = M.circuitStations(plan) || [];
+    const rows = stations
+      .map(
+        (station) =>
+          `<li data-emom-minute="${station.minute}"><span>${station.minute} · ${esc(station.name)}</span><span>${esc(station.detail)}</span></li>`
+      )
+      .join("");
+    return `<div class="emom-sticky" role="region" aria-label="EMOM clock">
+      <div id="emom-clock" class="emom-clock">1:00</div>
+      <div class="emom-copy">
+        <p class="kicker" id="emom-round">Round 1 of ${plan.rounds}</p>
+        <strong id="emom-station">${esc(stations[0] ? stations[0].name : "")}</strong>
+        <span id="emom-detail" class="emom-sub">Minute 1 · 30:00 left</span>
+      </div>
+      <button type="button" class="btn primary" id="emom-toggle" data-action="emom-toggle">Start</button>
+    </div>
+    <article class="card emom-card">
+      <ul class="emom-stations">${rows}</ul>
+      <p class="fine">${esc(plan.cue || "")}</p>
+      <button type="button" class="btn block ghost" data-action="emom-reset">Reset clock</button>
+    </article>`;
+  }
+
   function loggedCount(session) {
     let done = 0;
     session.exercises.forEach((ex) => {
@@ -262,10 +380,12 @@
     html += `<p class="kicker">${esc(todayLabel())}</p>`;
     html += `<h1>Today</h1>`;
     if (state.active) {
+      const activePlan = M.planById(state.active.planId);
+      const pace = activePlan && activePlan.emom ? "EMOM" : "rest " + state.active.restDefault + "s";
       html += `<article class="card hero">
         <p class="kicker">In progress</p>
         <h2>${esc(state.active.name)}</h2>
-        <p class="meta">${esc(setsLabel(loggedCount(state.active)))} checked · rest ${esc(String(state.active.restDefault))}s</p>
+        <p class="meta">${esc(setsLabel(loggedCount(state.active)))} checked · ${esc(pace)}</p>
         <button type="button" class="btn primary block" data-action="tab" data-tab="workout">Resume workout</button>
       </article>`;
     }
@@ -276,6 +396,18 @@
       ${planPreview(next, 4)}
       <button type="button" class="btn primary block" data-action="start-plan" data-plan="${esc(next.id)}">Start ${esc(next.name)}</button>
     </article>`;
+    const standalone = M.PLANS.filter((plan) => plan.group === "standalone");
+    if (standalone.length) {
+      html += `<p class="section-label">Any day</p>`;
+      standalone.forEach((plan) => {
+        html += `<article class="card">
+          <h2>${esc(plan.name)}</h2>
+          <p class="meta">${esc(plan.summary)}</p>
+          ${circuitList(plan)}
+          <button type="button" class="btn block" data-action="start-plan" data-plan="${esc(plan.id)}" style="margin-top:12px">Start ${esc(plan.name)}</button>
+        </article>`;
+      });
+    }
     html += `<p class="section-label">Warm-ups</p><div class="stack">`;
     ["kb-warmup", "golf-range", "golf-mobility"].forEach((id) => {
       const plan = M.planById(id);
@@ -307,10 +439,18 @@
     }
 
     const session = state.active;
+    const plan = M.planById(session.planId);
     let html = `<p class="kicker">Logging</p><h1>${esc(session.name)}</h1>`;
-    html += `<p class="meta">Rest default ${esc(String(session.restDefault))}s · <button type="button" class="linkish" data-action="open-timer">Open rest timer</button></p>`;
+    if (plan && plan.emom) {
+      html += emomMarkup(plan);
+      html += `<p class="meta">Check a round after those reps · <button type="button" class="linkish" data-action="open-timer">Open rest timer</button></p>`;
+    } else {
+      html += `<p class="meta">Rest default ${esc(String(session.restDefault))}s · <button type="button" class="linkish" data-action="open-timer">Open rest timer</button></p>`;
+    }
     session.exercises.forEach((ex, exIndex) => {
-      html += `<article class="card ex">
+      const planned = plan && plan.exercises.find((item) => item.name === ex.name);
+      const minute = planned && planned.minute ? planned.minute : 0;
+      html += `<article class="card ex"${minute ? ` data-minute="${minute}"` : ""}>
         <div class="ex-head"><h3>${esc(ex.name)}</h3>${ex.prescription ? `<span class="rx">${esc(ex.prescription)}</span>` : ""}</div>`;
       if (ex.note) html += `<p class="note">${esc(ex.note)}</p>`;
       if (ex.tracking === "check") {
@@ -399,17 +539,21 @@
   function renderPlans() {
     const groups = [
       ["days", "Training days"],
+      ["standalone", "Any day"],
       ["warmup", "Kettlebell warm-up"],
       ["golf", "Golf warm-ups"],
     ];
     let html = `<h1>Plans</h1><p class="lede">Read-only. Logging a plan does not change it.</p>`;
     groups.forEach(([group, title]) => {
+      const plans = M.PLANS.filter((plan) => plan.group === group);
+      if (!plans.length) return;
       html += `<p class="section-label">${esc(title)}</p>`;
-      M.PLANS.filter((plan) => plan.group === group).forEach((plan) => {
+      plans.forEach((plan) => {
         html += `<article class="card">
           <h2>${esc(plan.name)}</h2>
           <p class="meta">${esc(plan.summary)}</p>
-          <ul class="list">${plan.exercises.map(exerciseLine).join("")}</ul>
+          ${plan.emom ? circuitList(plan) : `<ul class="list">${plan.exercises.map(exerciseLine).join("")}</ul>`}
+          ${plan.cue ? `<p class="fine">${esc(plan.cue)}</p>` : ""}
           <button type="button" class="btn block" data-action="start-plan" data-plan="${esc(plan.id)}" style="margin-top:12px">Log this workout</button>
         </article>`;
       });
@@ -441,6 +585,7 @@
       main.scrollTop = 0;
       window.scrollTo(0, 0);
     }
+    updateEmomDom();
   }
 
   function rememberWeight(ex, set) {
@@ -480,6 +625,7 @@
     const plan = M.planById(id);
     if (!plan) return;
     if (state.active && !window.confirm("Replace the workout in progress? It will not be saved.")) return;
+    resetEmom();
     state.active = M.createSession(plan, {
       unit: state.settings.unit,
       lastWeights: state.settings.lastWeights,
@@ -500,6 +646,7 @@
     });
     state.history.unshift(session);
     state.active = null;
+    resetEmom();
     expandedId = session.id;
     save();
     tab = "progress";
@@ -511,6 +658,7 @@
     if (!state.active) return;
     if (!window.confirm("Discard this workout? It will not be saved.")) return;
     state.active = null;
+    resetEmom();
     save();
     render();
   }
@@ -540,6 +688,7 @@
         state = clean;
         persist = true;
         expandedId = null;
+        resetEmom();
         if (!timer.running) setDuration(restSeconds());
         save();
         closeSheets();
@@ -575,6 +724,32 @@
     }
     if (action === "start-plan") {
       startPlan(button.dataset.plan);
+      return;
+    }
+    if (action === "emom-toggle") {
+      const plan = activeEmomPlan();
+      if (!plan) return;
+      primeAudio();
+      const pos = M.emomPosition(emomElapsed(), plan);
+      if (emom.running) {
+        emom.banked = emomElapsed();
+        emom.running = false;
+        emom.armed = false;
+      } else {
+        if (pos.done) {
+          emom.banked = 0;
+          emom.mark = "";
+        }
+        emom.running = true;
+        emom.startedAt = Date.now();
+        emom.armed = false;
+      }
+      syncEmom();
+      return;
+    }
+    if (action === "emom-reset") {
+      resetEmom();
+      updateEmomDom();
       return;
     }
     if (action === "finish") {
@@ -697,6 +872,7 @@
   window.addEventListener("storage", (event) => {
     if (event.key !== M.STORAGE_KEY) return;
     state = load();
+    resetEmom();
     render();
   });
 
