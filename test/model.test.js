@@ -94,11 +94,15 @@ test("rest defaults are 75s except Day 3", () => {
   assert.equal(model.defaultRest("missing"), 75);
 });
 
-test("strength rotation skips warm-ups and wraps after Day 3", () => {
+test("strength rotation skips warm-ups and Fit For Golf, and wraps after Day 3", () => {
   assert.equal(model.nextStrengthPlanId([]), "day1");
   assert.equal(model.nextStrengthPlanId([{ planId: "day1" }]), "day2");
   assert.equal(model.nextStrengthPlanId([{ planId: "kb-warmup" }, { planId: "day2" }]), "day3");
   assert.equal(model.nextStrengthPlanId([{ planId: "golf-range" }, { planId: "day3" }]), "day1");
+  assert.equal(model.nextStrengthPlanId([{ planId: "ffg-p1-a" }]), "day1");
+  assert.equal(model.nextStrengthPlanId([{ planId: "ffg-p2-b" }, { planId: "ffg-p1-c" }]), "day1");
+  assert.equal(model.nextStrengthPlanId([{ planId: "ffg-p3-c" }, { planId: "day2" }]), "day3");
+  assert.equal(model.nextStrengthPlanId([{ planId: "day1" }, { planId: "ffg-p1-a" }]), "day2");
 });
 
 test("sessions are seeded with rounds, targets, and last weight", () => {

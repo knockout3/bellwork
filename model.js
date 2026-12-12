@@ -7,6 +7,194 @@
   const STORAGE_KEY = "bellwork.v1";
   const LB_PER_KG = 2.2046226218;
 
+  const FIT_FOR_GOLF = {
+    name: "Fit For Golf — 30 Minute Gym",
+    description: "Designed for those who only have about 30 minutes to work out in the gym.",
+    cadence:
+      "Weeks 1–4 are Phase 1, weeks 5–8 are Phase 2, and weeks 9–12 are Phase 3. Do Workout A, B, and C once each week, with a day between sessions.",
+  };
+
+  function ffgWarmup(letter) {
+    return {
+      name: "Dynamic Warm-Up " + letter,
+      prescription: "10 min · optional",
+      tracking: "check",
+      weighted: false,
+      optional: true,
+      step: "W",
+      note: "16 exercises & guided video",
+    };
+  }
+
+  function ffgMove(step, item, name, reps, options) {
+    const opts = options || {};
+    const side = Boolean(opts.side);
+    return {
+      name: name,
+      prescription: "2 sets · " + reps + (side ? "/side" : ""),
+      tracking: side ? "reps-side" : "reps",
+      target: reps,
+      weighted: Boolean(opts.weighted),
+      step: String(step) + item,
+      block: "c" + step,
+      blockLabel: "Superset · 2 sets as a circuit",
+      blockItem: item,
+      restSeconds: 30,
+      sets: [
+        { kind: "work", target: reps },
+        { kind: "work", target: reps },
+      ],
+    };
+  }
+
+  function ffgLift(step, name, options) {
+    const opts = options || {};
+    const side = Boolean(opts.side);
+    const work = opts.work;
+    const workSets = opts.workSets;
+    const warmup = opts.warmup || 0;
+    const sets = [];
+    if (warmup) sets.push({ kind: "warmup", target: warmup });
+    for (let i = 0; i < workSets; i++) sets.push({ kind: "work", target: work });
+    const amount = String(work) + (side ? "/side" : "");
+    const prescription = warmup
+      ? "1 warm-up, then " + workSets + " work sets · " + amount
+      : workSets + " work sets · " + amount;
+    return {
+      name: name,
+      prescription: prescription,
+      tracking: side ? "reps-side" : "reps",
+      target: work,
+      weighted: opts.weighted !== false,
+      step: String(step),
+      restSeconds: opts.rest,
+      sets: sets,
+    };
+  }
+
+  function ffgPlan(phase, letter, weeks, exercises) {
+    const rests = [];
+    exercises.forEach((ex) => {
+      if (ex.restSeconds) rests.push(ex.restSeconds);
+    });
+    const low = Math.min.apply(null, rests);
+    const high = Math.max.apply(null, rests);
+    return {
+      id: "ffg-p" + phase + "-" + letter.toLowerCase(),
+      group: "ffg",
+      phase: phase,
+      workout: letter,
+      weeks: weeks,
+      name: "Phase " + phase + " — Workout " + letter,
+      rounds: 1,
+      restLabel: low + "–" + high + "s",
+      restDefault: high >= 75 ? 75 : 60,
+      summary: "Weeks " + weeks + " · ~30 min",
+      exercises: exercises,
+    };
+  }
+
+  function ffgPlans() {
+    const p1 = { warmup: 6, work: 8, workSets: 2, rest: 75 };
+    const p2 = { work: 6, workSets: 3, rest: 60 };
+    const p3 = { work: 5, workSets: 3, rest: 60 };
+    return [
+      ffgPlan(1, "A", "1–4", [
+        ffgWarmup("A"),
+        ffgMove(1, "A", "Countermovement Jump (CMJ)", 5),
+        ffgMove(1, "B", "Band Transition (speed)", 5, { side: true }),
+        ffgMove(1, "C", "Hands Elevated Ballistic Push-Up #2", 5),
+        ffgLift(2, "Barbell Heels Elevated Full Squat", p1),
+        ffgLift(3, "Barbell Bench Press", p1),
+        ffgLift(4, "Lat Pull Down - Overhand", { work: 10, workSets: 2, rest: 45 }),
+        ffgLift(5, "Downward Cable Rotation", { work: 10, workSets: 2, side: true, rest: 45 }),
+      ]),
+      ffgPlan(1, "B", "1–4", [
+        ffgWarmup("B"),
+        ffgMove(1, "A", "Alternate Lateral Jump", 4, { side: true }),
+        ffgMove(1, "B", "Band Rotation (speed)", 5, { side: true }),
+        ffgMove(1, "C", "Band Chest Press (speed)", 6),
+        ffgLift(2, "Barbell Split Squat", { warmup: 6, work: 8, workSets: 2, side: true, rest: 75 }),
+        ffgLift(3, "Pull-Up - Underhand", { work: 8, workSets: 2, weighted: false, rest: 75 }),
+        ffgMove(4, "A", "Dumbbell Overhead Press", 10, { weighted: true }),
+        ffgMove(4, "B", "Ab Wheel Rollout", 10),
+      ]),
+      ffgPlan(1, "C", "1–4", [
+        ffgWarmup("C"),
+        ffgMove(1, "A", "Broad Jump", 5),
+        ffgMove(1, "B", "Med Ball Pull Down", 6, { weighted: true }),
+        ffgMove(1, "C", "Band Row (speed)", 6),
+        ffgLift(2, "Hex Bar Deadlift", p1),
+        ffgLift(3, "Incline Barbell Bench Press", p1),
+        ffgLift(4, "Calf Raise - Leg Press Machine", { work: 12, workSets: 2, rest: 45 }),
+        ffgLift(5, "Single Arm Cable Row", { work: 10, workSets: 2, side: true, rest: 45 }),
+        ffgLift(6, "Dumbbell Side Bend", { work: 10, workSets: 2, side: true, rest: 45 }),
+      ]),
+      ffgPlan(2, "A", "5–8", [
+        ffgWarmup("A"),
+        ffgMove(1, "A", "Repeated Counter Movement Jump", 5),
+        ffgMove(1, "B", "Med Ball Pull Down", 6, { weighted: true }),
+        ffgMove(1, "C", "Hands Elevated Ballistic Push-Up #1", 5),
+        ffgLift(2, "Paused Barbell Squat", p2),
+        ffgLift(3, "Paused Barbell Bench Press", p2),
+        ffgLift(4, "Lat Pull Down - Underhand", { work: 10, workSets: 2, rest: 45 }),
+        ffgLift(5, "Cable Transition", { work: 10, workSets: 2, side: true, rest: 45 }),
+      ]),
+      ffgPlan(2, "B", "5–8", [
+        ffgWarmup("B"),
+        ffgMove(1, "A", "Band Resisted Lateral Jump", 4, { side: true }),
+        ffgMove(1, "B", "Band Rotation (speed)", 5, { side: true }),
+        ffgMove(1, "C", "Band Chest Press (speed)", 6),
+        ffgLift(2, "Dumbbell RFE Split Squat", { warmup: 5, work: 6, workSets: 2, side: true, rest: 75 }),
+        ffgLift(3, "Pull-Up - Underhand", { work: 6, workSets: 3, weighted: false, rest: 60 }),
+        ffgMove(4, "A", "Single Arm Dumbbell Overhead Press", 8, { side: true, weighted: true }),
+        ffgMove(4, "B", "Ab Wheel Rollout", 10),
+      ]),
+      ffgPlan(2, "C", "5–8", [
+        ffgWarmup("C"),
+        ffgMove(1, "A", "Broad Jump", 5),
+        ffgMove(1, "B", "Med Ball Pull Down", 6, { weighted: true }),
+        ffgMove(1, "C", "Band Row (speed)", 6),
+        ffgLift(2, "Hex Bar Deadlift", p2),
+        ffgLift(3, "Incline Barbell Bench Press", p2),
+        ffgLift(4, "Calf Raise - Leg Press Machine", { work: 12, workSets: 2, rest: 45 }),
+        ffgLift(5, "Single Arm Dumbbell Row", { work: 10, workSets: 2, side: true, rest: 45 }),
+        ffgLift(6, "Dumbbell Side Bend", { work: 10, workSets: 2, side: true, rest: 45 }),
+      ]),
+      ffgPlan(3, "A", "9–12", [
+        ffgWarmup("A"),
+        ffgMove(1, "A", "Weighted Countermovement Jump", 4, { weighted: true }),
+        ffgMove(1, "B", "Med Ball Pull Down", 6, { weighted: true }),
+        ffgMove(1, "C", "Hands Elevated Ballistic Push-Up #3", 5),
+        ffgLift(2, "Barbell Squat", p3),
+        ffgLift(3, "Barbell Bench Press", p3),
+        ffgLift(4, "Lat Pull Down - Neutral Grip", { work: 8, workSets: 2, rest: 45 }),
+        ffgLift(5, "Downward Cable Rotation", { work: 10, workSets: 2, side: true, rest: 45 }),
+      ]),
+      ffgPlan(3, "B", "9–12", [
+        ffgWarmup("B"),
+        ffgMove(1, "A", "Lateral Jump with 1/4 Turn", 4, { side: true }),
+        ffgMove(1, "B", "Band Rotation (speed)", 5, { side: true }),
+        ffgMove(1, "C", "Band Chest Press (speed)", 6),
+        ffgLift(2, "Dumbbell BFE Split Squat", { work: 5, workSets: 3, side: true, rest: 60 }),
+        ffgLift(3, "Pull-Up - Overhand", { work: 5, workSets: 3, weighted: false, rest: 60 }),
+        ffgMove(4, "A", "Eccentric Overload Dumbbell Overhead Press", 8, { weighted: true }),
+        ffgMove(4, "B", "Ab Wheel Rollout", 8),
+      ]),
+      ffgPlan(3, "C", "9–12", [
+        ffgWarmup("C"),
+        ffgMove(1, "A", "180 Degree Jump", 4),
+        ffgMove(1, "B", "Med Ball Pull Down", 6, { weighted: true }),
+        ffgMove(1, "C", "Band Row (speed)", 6),
+        ffgLift(2, "Hex Bar Deadlift", p3),
+        ffgLift(3, "Incline Barbell Bench Press", p3),
+        ffgLift(4, "Calf Raise - Leg Press Machine", { work: 12, workSets: 2, rest: 45 }),
+        ffgLift(5, "Dumbbell Side Bend", { work: 10, workSets: 2, side: true, rest: 45 }),
+        ffgLift(6, "Single Arm Dumbbell Row", { work: 10, workSets: 2, side: true, rest: 45 }),
+      ]),
+    ];
+  }
+
   const PLANS = [
     {
       id: "day1",
@@ -118,7 +306,7 @@
         { name: "Mobility A", prescription: "10 min", tracking: "minutes", target: 10, weighted: false },
       ],
     },
-  ];
+  ].concat(ffgPlans());
 
   const TRACKING = { reps: 1, "reps-side": 1, "seconds-side": 1, minutes: 1, check: 1 };
 
@@ -150,7 +338,7 @@
     return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
   }
 
-  /* history is newest first. Warm-ups do not advance the strength rotation. */
+  /* history is newest first. Warm-ups and Fit For Golf do not advance the strength rotation. */
   function nextStrengthPlanId(history) {
     const order = ["day1", "day2", "day3"];
     const list = Array.isArray(history) ? history : [];
@@ -167,7 +355,7 @@
     return ex.tracking === "reps" || ex.tracking === "reps-side" || ex.tracking === "seconds-side";
   }
 
-  function blankSet(ex, unit, seeded) {
+  function blankSet(ex, unit, seeded, spec) {
     const weightUnit = seeded && (seeded.unit === "kg" || seeded.unit === "lb") ? seeded.unit : unit;
     let weight = "";
     if (seeded && seeded.weight !== "" && seeded.weight != null && showsWeight(ex)) {
@@ -177,12 +365,51 @@
     if (ex.tracking === "check") {
       return { reps: "", weight: "", unit: weightUnit, done: false };
     }
-    return {
-      reps: ex.target != null ? String(ex.target) : "",
+    const target = spec && spec.target != null ? spec.target : ex.target;
+    const set = {
+      reps: target != null ? String(target) : "",
       weight: weight,
       unit: weightUnit,
       done: false,
     };
+    if (spec && spec.kind === "warmup") set.kind = "warmup";
+    return set;
+  }
+
+  /* Per-exercise set templates win. Otherwise every round is a work set.
+     Warm-up sets are not seeded with the last work weight. */
+  function plannedSets(ex, rounds) {
+    if (ex.tracking === "check") return [null];
+    if (Array.isArray(ex.sets) && ex.sets.length) return ex.sets;
+    const count = rounds || 1;
+    const specs = [];
+    for (let i = 0; i < count; i++) specs.push(null);
+    return specs;
+  }
+
+  function sessionExercise(ex, unit, lastWeights, rounds) {
+    const specs = plannedSets(ex, rounds);
+    const sets = [];
+    for (let i = 0; i < specs.length; i++) {
+      const spec = specs[i];
+      const seed = spec && spec.kind === "warmup" ? null : lastWeights[ex.name];
+      sets.push(blankSet(ex, unit, seed, spec));
+    }
+    const logged = {
+      name: ex.name,
+      prescription: ex.prescription || "",
+      tracking: ex.tracking,
+      note: ex.note || "",
+      weighted: showsWeight(ex),
+      sets: sets,
+    };
+    if (ex.step) logged.step = ex.step;
+    if (ex.block) logged.block = ex.block;
+    if (ex.blockLabel) logged.blockLabel = ex.blockLabel;
+    if (ex.blockItem) logged.blockItem = ex.blockItem;
+    if (ex.optional) logged.optional = true;
+    if (typeof ex.restSeconds === "number") logged.restSeconds = ex.restSeconds;
+    return logged;
   }
 
   function createSession(plan, opts) {
@@ -198,30 +425,19 @@
       completedAt: null,
       notes: "",
       restDefault: plan.restDefault,
-      exercises: plan.exercises.map((ex) => {
-        const tracking = ex.tracking;
-        const count = tracking === "check" ? 1 : rounds;
-        const sets = [];
-        for (let i = 0; i < count; i++) sets.push(blankSet(ex, unit, lastWeights[ex.name]));
-        return {
-          name: ex.name,
-          prescription: ex.prescription || "",
-          tracking: tracking,
-          note: ex.note || "",
-          weighted: showsWeight(ex),
-          sets: sets,
-        };
-      }),
+      exercises: plan.exercises.map((ex) => sessionExercise(ex, unit, lastWeights, rounds)),
     };
   }
 
   function cloneSet(set, unit) {
-    return {
+    const next = {
       reps: set && set.reps != null ? String(set.reps) : "",
       weight: set && set.weight != null ? set.weight : "",
       unit: set && (set.unit === "kg" || set.unit === "lb") ? set.unit : unit,
       done: false,
     };
+    if (set && set.kind === "warmup") next.kind = "warmup";
+    return next;
   }
 
   function sanitizeSet(set, unit) {
@@ -237,7 +453,9 @@
       const r = Number(set.reps);
       if (Number.isFinite(r) && r >= 0 && r < 10000) reps = String(roundWeight(r));
     }
-    return { reps: reps, weight: weight, unit: u, done: Boolean(set.done) };
+    const clean = { reps: reps, weight: weight, unit: u, done: Boolean(set.done) };
+    if (set.kind === "warmup") clean.kind = "warmup";
+    return clean;
   }
 
   function sanitizeSession(session, unit) {
@@ -250,7 +468,7 @@
           const setsIn = Array.isArray(ex.sets) ? ex.sets.slice(0, 30) : [];
           const sets = setsIn.map((s) => sanitizeSet(s, unit)).filter(Boolean);
           if (!sets.length) sets.push({ reps: "", weight: "", unit: unit, done: false });
-          return {
+          const logged = {
             name: ex.name.trim().slice(0, 80),
             prescription: typeof ex.prescription === "string" ? ex.prescription.slice(0, 40) : "",
             tracking: tracking,
@@ -258,6 +476,16 @@
             weighted: ex.weighted !== false && tracking !== "check" && tracking !== "minutes",
             sets: sets,
           };
+          if (typeof ex.step === "string" && ex.step) logged.step = ex.step.slice(0, 8);
+          if (typeof ex.block === "string" && ex.block) logged.block = ex.block.slice(0, 40);
+          if (typeof ex.blockLabel === "string" && ex.blockLabel) logged.blockLabel = ex.blockLabel.slice(0, 80);
+          if (typeof ex.blockItem === "string" && ex.blockItem) logged.blockItem = ex.blockItem.slice(0, 4);
+          if (ex.optional === true) logged.optional = true;
+          if (ex.skipped === true) logged.skipped = true;
+          if (typeof ex.restSeconds === "number" && ex.restSeconds >= 15 && ex.restSeconds <= 180) {
+            logged.restSeconds = Math.round(ex.restSeconds);
+          }
+          return logged;
         }).filter(Boolean)
       : [];
     if (!exercises.length) return null;
@@ -337,6 +565,7 @@
 
   return {
     STORAGE_KEY: STORAGE_KEY,
+    FIT_FOR_GOLF: FIT_FOR_GOLF,
     PLANS: PLANS,
     planById: planById,
     defaultRest: defaultRest,
