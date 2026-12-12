@@ -5,6 +5,10 @@
   else root.BellworkModel = api;
 })(typeof globalThis !== "undefined" ? globalThis : this, function () {
   const STORAGE_KEY = "bellwork.v1";
+  const EMOM_STORAGE_KEY = "bellwork.emom";
+  const CORRUPT_STORAGE_KEY = "bellwork.v1.corrupt";
+  const EXPORT_STORAGE_KEY = "bellwork.exportedAt";
+  const BACKUP_STALE_MS = 14 * 24 * 60 * 60 * 1000;
   const LB_PER_KG = 2.2046226218;
 
   const PLANS = [
@@ -61,6 +65,60 @@
           note: "Lower for 3 seconds",
         },
         { name: "Suitcase carry", prescription: "30s/side", tracking: "seconds-side", target: 30 },
+      ],
+    },
+    {
+      id: "full-body-30",
+      group: "standalone",
+      name: "30-Minute Full Body",
+      rounds: 5,
+      restLabel: "EMOM",
+      restDefault: 60,
+      summary: "30 min · EMOM · one kettlebell",
+      cue: "Do the reps at the start of each minute, then rest. Minute 6 is a full rest. Five rounds is 30 minutes.",
+      emom: { interval: 60, roundMinutes: 6 },
+      exercises: [
+        {
+          name: "Push-ups",
+          prescription: "10",
+          tracking: "reps",
+          target: 10,
+          weighted: false,
+          minute: 1,
+          note: "Minute 1 · bodyweight",
+        },
+        {
+          name: "Two-hand swings",
+          prescription: "10",
+          tracking: "reps",
+          target: 10,
+          minute: 2,
+          note: "Minute 2 · two-handed kettlebell swings",
+        },
+        {
+          name: "Goblet squats",
+          prescription: "10",
+          tracking: "reps",
+          target: 10,
+          minute: 3,
+          note: "Minute 3 · hold the bell at chest height",
+        },
+        {
+          name: "Rows",
+          prescription: "5/side",
+          tracking: "reps-side",
+          target: 5,
+          minute: 4,
+          note: "Minute 4 · bent-over single-arm rows, 5 each side",
+        },
+        {
+          name: "Two-hand press",
+          prescription: "10",
+          tracking: "reps",
+          target: 10,
+          minute: 5,
+          note: "Minute 5 · standing two-handed overhead press",
+        },
       ],
     },
     {
@@ -292,19 +350,36 @@
     return out;
   }
 
-  function sanitizeState(data) {
+  /* Move a stored document forward to version 1. Unknown versions stay rejected. */
+  function applyMigrations(data, migrations) {
     if (!data || typeof data !== "object" || Array.isArray(data)) return null;
-    if (data.version !== 1) return null;
-    const unit = data.settings && data.settings.unit === "kg" ? "kg" : "lb";
-    const history = Array.isArray(data.history)
-      ? data.history.slice(0, 500).map((session) => sanitizeSession(session, unit)).filter(Boolean)
+    if (typeof data.version !== "number" || !Number.isFinite(data.version)) return null;
+    const steps = migrations || {};
+    let current = data;
+    for (let guard = 0; current.version !== 1; guard += 1) {
+      if (guard > 20) return null;
+      const step = steps[current.version];
+      if (typeof step !== "function") return null;
+      current = step(current);
+      if (!current || typeof current !== "object" || Array.isArray(current)) return null;
+      if (typeof current.version !== "number" || !Number.isFinite(current.version)) return null;
+    }
+    return current;
+  }
+
+  function sanitizeState(data, migrations) {
+    const migrated = applyMigrations(data, migrations);
+    if (!migrated) return null;
+    const unit = migrated.settings && migrated.settings.unit === "kg" ? "kg" : "lb";
+    const history = Array.isArray(migrated.history)
+      ? migrated.history.slice(0, 500).map((session) => sanitizeSession(session, unit)).filter(Boolean)
       : [];
-    const active = data.active ? sanitizeSession(data.active, unit) : null;
+    const active = migrated.active ? sanitizeSession(migrated.active, unit) : null;
     return {
       version: 1,
       settings: {
         unit: unit,
-        lastWeights: sanitizeWeights(data.settings && data.settings.lastWeights),
+        lastWeights: sanitizeWeights(migrated.settings && migrated.settings.lastWeights),
       },
       history: history,
       active: active,
@@ -335,8 +410,255 @@
     return m + ":" + String(r).padStart(2, "0");
   }
 
+  /* Where an EMOM clock is in the circuit. elapsedSeconds is from the start. */
+  function emomPosition(elapsedSeconds, plan) {
+    const em = plan && plan.emom ? plan.emom : {};
+    const interval = em.interval > 0 ? em.interval : 60;
+    const roundMinutes = em.roundMinutes > 0 ? em.roundMinutes : 6;
+    const rounds = plan && plan.rounds > 0 ? plan.rounds : 1;
+    const total = interval * roundMinutes * rounds;
+    const raw = Number(elapsedSeconds);
+    const elapsed = Math.min(total, Math.max(0, Math.floor(Number.isFinite(raw) ? raw : 0)));
+    const done = total > 0 && elapsed >= total;
+    const roundLength = interval * roundMinutes;
+    let round = 1;
+    let minute = 1;
+    let remaining = interval;
+    if (done) {
+      round = rounds;
+      minute = roundMinutes;
+      remaining = 0;
+    } else {
+      round = Math.floor(elapsed / roundLength) + 1;
+      const intoRound = elapsed % roundLength;
+      minute = Math.floor(intoRound / interval) + 1;
+      remaining = interval - (intoRound % interval);
+    }
+    const exercises = plan && Array.isArray(plan.exercises) ? plan.exercises : [];
+    const exercise = exercises.find((ex) => ex.minute === minute) || null;
+    return {
+      elapsed: elapsed,
+      total: total,
+      done: done,
+      round: round,
+      rounds: rounds,
+      minute: minute,
+      minutes: roundMinutes,
+      remaining: remaining,
+      resting: !exercise,
+      name: done ? "Done" : exercise ? exercise.name : "Rest",
+    };
+  }
+
+  function stationDetail(ex) {
+    if (!ex || ex.target == null) return "";
+    if (ex.tracking === "reps-side") return ex.target + "/side";
+    if (ex.tracking === "seconds-side") return ex.target + "s/side";
+    if (ex.tracking === "minutes") return ex.target + " min";
+    if (ex.tracking === "check") return "";
+    return ex.target + " reps";
+  }
+
+  /* Work minutes from the plan, plus the full rest minute that is not logged. */
+  function circuitStations(plan) {
+    if (!plan || !plan.emom) return null;
+    const stations = (plan.exercises || []).map((ex) => ({
+      minute: ex.minute,
+      name: ex.name,
+      detail: stationDetail(ex),
+    }));
+    const restMinute = plan.emom.roundMinutes;
+    if (!stations.some((station) => station.minute === restMinute)) {
+      stations.push({ minute: restMinute, name: "Rest", detail: "Full minute" });
+    }
+    stations.sort((a, b) => a.minute - b.minute);
+    return stations;
+  }
+
+  function backupReminder(exportedAt, now, hasWorkouts) {
+    if (!hasWorkouts) return "";
+    const stamped = Number(exportedAt);
+    if (!Number.isFinite(stamped) || stamped <= 0) {
+      return "No backup yet. Export a copy so a browser reset does not erase your workouts.";
+    }
+    if (now - stamped < BACKUP_STALE_MS) return "";
+    const days = Math.max(1, Math.floor((now - stamped) / 86400000));
+    return "Last backup was " + days + " days ago. A fresh export keeps your history safe.";
+  }
+
+  /* EMOM clock. banked seconds survive pause; a running clock adds wall time since startedAt. */
+  function emptyEmomClock() {
+    return { running: false, banked: 0, startedAt: 0, mark: "", armed: false };
+  }
+
+  function clockFrom(clock) {
+    const base = clock && typeof clock === "object" ? clock : {};
+    const banked = Number(base.banked);
+    const startedAt = Number(base.startedAt);
+    return {
+      running: base.running === true,
+      banked: Number.isFinite(banked) && banked > 0 ? banked : 0,
+      startedAt: Number.isFinite(startedAt) && startedAt > 0 ? startedAt : 0,
+      mark: typeof base.mark === "string" ? base.mark : "",
+      armed: base.armed === true,
+    };
+  }
+
+  function emomElapsedSeconds(clock, now) {
+    const current = clockFrom(clock);
+    let seconds = current.banked;
+    if (current.running && current.startedAt) {
+      const t = Number(now);
+      if (Number.isFinite(t)) seconds += Math.max(0, (t - current.startedAt) / 1000);
+    }
+    return seconds;
+  }
+
+  function emomStart(clock, now, done) {
+    const current = clockFrom(clock);
+    if (current.running && !done) return current;
+    const next = done ? emptyEmomClock() : current;
+    next.running = true;
+    next.startedAt = Number(now) > 0 ? Number(now) : 0;
+    next.armed = false;
+    if (done) {
+      next.banked = 0;
+      next.mark = "";
+    }
+    return next;
+  }
+
+  function emomPause(clock, now) {
+    const current = clockFrom(clock);
+    if (!current.running) return current;
+    current.banked = emomElapsedSeconds(current, now);
+    current.running = false;
+    current.startedAt = 0;
+    current.armed = false;
+    return current;
+  }
+
+  function emomResume(clock, now) {
+    if (clockFrom(clock).running) return clockFrom(clock);
+    return emomStart(clock, now, false);
+  }
+
+  function emomRestart(clock, now) {
+    return emomStart(clock, now, true);
+  }
+
+  function emomReset() {
+    return emptyEmomClock();
+  }
+
+  function serializeEmomClock(clock, sessionId) {
+    const current = clockFrom(clock);
+    return {
+      sessionId: sessionId,
+      running: current.running,
+      banked: current.banked,
+      startedAt: current.startedAt,
+      mark: current.mark,
+      armed: current.armed,
+    };
+  }
+
+  /* Reload only the clock that belongs to this session. A different session is left alone. */
+  function emomRestore(saved, sessionId) {
+    if (!saved || typeof saved !== "object" || Array.isArray(saved)) return emptyEmomClock();
+    if (!sessionId || saved.sessionId !== sessionId) return emptyEmomClock();
+    const clock = clockFrom(saved);
+    if (clock.running && !clock.startedAt) clock.running = false;
+    if (!clock.running) {
+      clock.startedAt = 0;
+      clock.armed = false;
+    }
+    return clock;
+  }
+
+  function stationIndex(pos) {
+    const minutes = pos.minutes > 0 ? pos.minutes : 1;
+    if (pos.done) return pos.rounds * minutes + 1;
+    return (pos.round - 1) * minutes + pos.minute;
+  }
+
+  function markIndex(mark, minutes) {
+    const match = /^(\d+):(\d+)$/.exec(mark || "");
+    if (!match) return null;
+    const round = Number(match[1]);
+    const minute = Number(match[2]);
+    if (round < 1 || minute < 1) return null;
+    return (round - 1) * minutes + minute;
+  }
+
+  /* Arm on the current minute. Chime the next single boundary. Skip a stale chime after a long gap. */
+  function emomSync(clock, pos) {
+    const current = clockFrom(clock);
+    const mark = pos.done ? "done" : pos.round + ":" + pos.minute;
+    let chime = false;
+    let notice = null;
+    if (current.armed && mark !== current.mark) {
+      const minutes = pos.minutes > 0 ? pos.minutes : 1;
+      const prevIndex = markIndex(current.mark, minutes);
+      const steps = prevIndex == null ? null : stationIndex(pos) - prevIndex;
+      if (pos.done) {
+        chime = true;
+        notice = { kind: "done", text: "30 minutes complete" };
+      } else if (prevIndex == null || steps > 1) {
+        chime = false;
+        notice = steps > 1 ? { kind: "skipped", minutes: steps, text: "Skipped " + steps + " minutes" } : null;
+      } else if (steps === 1) {
+        chime = true;
+        notice = { kind: "station", text: "Round " + pos.round + " · " + pos.name };
+      }
+    }
+    return {
+      clock: {
+        running: pos.done ? false : current.running,
+        banked: pos.done ? pos.total : current.banked,
+        startedAt: pos.done ? 0 : current.startedAt,
+        mark: mark,
+        armed: pos.done ? false : current.running,
+      },
+      chime: chime,
+      notice: notice,
+    };
+  }
+
+  /* storage events: same-session workout writes keep the clock; another session's clock is ignored. */
+  function emomOnStorage(event) {
+    const key = event ? event.key : undefined;
+    const activeSessionId = event ? event.activeSessionId : null;
+    const nextSessionId = event ? event.nextSessionId : null;
+    if (key !== EMOM_STORAGE_KEY && key !== STORAGE_KEY && key != null) {
+      return { ignore: true, reloadWorkout: false, keepClock: true, clock: null };
+    }
+    if (key == null || key === STORAGE_KEY) {
+      return {
+        ignore: false,
+        reloadWorkout: true,
+        keepClock: key != null && activeSessionId === nextSessionId,
+        clock: null,
+      };
+    }
+    const saved = event.saved;
+    if (saved && saved.sessionId !== activeSessionId) {
+      return { ignore: true, reloadWorkout: false, keepClock: true, clock: null };
+    }
+    return {
+      ignore: false,
+      reloadWorkout: false,
+      keepClock: false,
+      clock: emomRestore(saved, activeSessionId),
+    };
+  }
+
   return {
     STORAGE_KEY: STORAGE_KEY,
+    EMOM_STORAGE_KEY: EMOM_STORAGE_KEY,
+    CORRUPT_STORAGE_KEY: CORRUPT_STORAGE_KEY,
+    EXPORT_STORAGE_KEY: EXPORT_STORAGE_KEY,
+    BACKUP_STALE_MS: BACKUP_STALE_MS,
     PLANS: PLANS,
     planById: planById,
     defaultRest: defaultRest,
@@ -347,9 +669,23 @@
     createSession: createSession,
     cloneSet: cloneSet,
     sanitizeState: sanitizeState,
+    applyMigrations: applyMigrations,
     emptyState: emptyState,
     trackingLabel: trackingLabel,
     formatClock: formatClock,
     showsWeight: showsWeight,
+    emomPosition: emomPosition,
+    circuitStations: circuitStations,
+    backupReminder: backupReminder,
+    emomElapsedSeconds: emomElapsedSeconds,
+    emomStart: emomStart,
+    emomPause: emomPause,
+    emomResume: emomResume,
+    emomRestart: emomRestart,
+    emomReset: emomReset,
+    serializeEmomClock: serializeEmomClock,
+    emomRestore: emomRestore,
+    emomSync: emomSync,
+    emomOnStorage: emomOnStorage,
   };
 });

@@ -55,7 +55,40 @@ test("pages assets use relative paths and standalone display", () => {
   assert.doesNotMatch(app, /visualViewport/);
   assert.doesNotMatch(app, /style\.height/);
   assert.match(app, /class="workout-foot"/);
-  assert.match(sw, /bellwork-shell-v3/);
+  assert.match(sw, /bellwork-shell-v5/);
   assert.match(sw, /skipWaiting\(\)/);
   assert.match(sw, /clients\.claim\(\)/);
+  assert.doesNotMatch(sw, /cache\.put/);
+  assert.match(sw, /cache\.addAll/);
+
+  const check = css.match(/^\.check\s*\{[^}]*\}/m);
+  assert.ok(check, "check rule exists");
+  assert.match(check[0], /width:\s*44px/);
+  assert.match(check[0], /height:\s*44px/);
+  assert.match(css, /\.check-row \.check\s*\{[^}]*height:\s*44px/);
+  assert.match(css, /grid-template-columns:\s*44px 28px/);
+
+  const workflow = read(".github/workflows/test.yml");
+  assert.match(workflow, /node --test/);
+  assert.match(workflow, /pull_request/);
+  assert.match(workflow, /push/);
+});
+
+test("installed PWA keeps the shell, clock, and audio recoverable", () => {
+  const app = read("app.js");
+  const html = read("index.html");
+  assert.match(app, /wakeLock\.request\("screen"\)/);
+  assert.match(app, /visibilitychange/);
+  assert.match(app, /pageshow/);
+  assert.match(app, /controllerchange/);
+  assert.match(app, /storage\.persist/);
+  assert.match(app, /navigator\.share/);
+  assert.match(app, /state === "running"/);
+  assert.match(app, /EMOM_STORAGE_KEY/);
+  assert.match(app, /CORRUPT_STORAGE_KEY/);
+  assert.match(app, /download-corrupt/);
+  assert.match(app, /start-fresh/);
+  assert.match(html, /id="update-banner"/);
+  assert.match(html, /id="backup-reminder"/);
+  assert.match(html, /id="download-corrupt"/);
 });

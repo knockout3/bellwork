@@ -1,5 +1,7 @@
-/* App-shell cache. Paths are relative so the worker stays inside /bellwork/ on GitHub Pages. */
-const CACHE = "bellwork-shell-v3";
+/* App-shell cache. Paths are relative so the worker stays inside /bellwork/ on GitHub Pages.
+   Each version is installed as one set. Fetches only read that set, so a new
+   index.html cannot be paired with a stale app.js from an older cache. */
+const CACHE = "bellwork-shell-v5";
 const ASSETS = [
   "./",
   "./index.html",
@@ -34,31 +36,17 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  if (req.mode === "navigate") {
-    event.respondWith(
-      fetch(req)
-        .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE).then((cache) => cache.put("./index.html", copy));
-          return res;
-        })
-        .catch(() => caches.match("./index.html").then((hit) => hit || caches.match("./")))
-    );
-    return;
-  }
-
-  event.respondWith(
-    caches.match(req).then((hit) => {
-      const fetched = fetch(req)
-        .then((res) => {
-          if (res && res.ok) {
-            const copy = res.clone();
-            caches.open(CACHE).then((cache) => cache.put(req, copy));
-          }
-          return res;
-        })
-        .catch(() => hit);
-      return hit || fetched;
-    })
-  );
+  event.respondWith(fromShell(req));
 });
+
+async function fromShell(req) {
+  const cache = await caches.open(CACHE);
+  if (req.mode === "navigate") {
+    const page = (await cache.match("./index.html")) || (await cache.match("./"));
+    if (page) return page;
+    return fetch(req);
+  }
+  const hit = await cache.match(req);
+  if (hit) return hit;
+  return fetch(req);
+}
