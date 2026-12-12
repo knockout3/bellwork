@@ -94,13 +94,18 @@ test("rest defaults are 75s except Day 3", () => {
   assert.equal(model.defaultRest("missing"), 75);
 });
 
-test("strength rotation skips warm-ups and wraps after Day 3", () => {
+test("strength rotation skips warm-ups, the 30-minute full body, and Fit For Golf", () => {
   assert.equal(model.nextStrengthPlanId([]), "day1");
   assert.equal(model.nextStrengthPlanId([{ planId: "day1" }]), "day2");
   assert.equal(model.nextStrengthPlanId([{ planId: "kb-warmup" }, { planId: "day2" }]), "day3");
   assert.equal(model.nextStrengthPlanId([{ planId: "golf-range" }, { planId: "day3" }]), "day1");
+  assert.equal(model.nextStrengthPlanId([{ planId: "ffg-p1-a" }]), "day1");
+  assert.equal(model.nextStrengthPlanId([{ planId: "ffg-p2-b" }, { planId: "ffg-p1-c" }]), "day1");
+  assert.equal(model.nextStrengthPlanId([{ planId: "ffg-p3-c" }, { planId: "day2" }]), "day3");
+  assert.equal(model.nextStrengthPlanId([{ planId: "day1" }, { planId: "ffg-p1-a" }]), "day2");
   assert.equal(model.nextStrengthPlanId([{ planId: "full-body-30" }]), "day1");
   assert.equal(model.nextStrengthPlanId([{ planId: "full-body-30" }, { planId: "day2" }]), "day3");
+  assert.equal(model.nextStrengthPlanId([{ planId: "ffg-p1-a" }, { planId: "full-body-30" }, { planId: "day3" }]), "day1");
 });
 
 test("30-minute full body is a standalone EMOM and does not replace the training days", () => {

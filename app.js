@@ -13,6 +13,7 @@
   let recovery = false;
   let corruptSnapshot = null;
   let tab = "today";
+  let ffgPhase = 1;
   let renderedTab = null;
   let expandedId = null;
   let toastTimer = 0;
@@ -181,7 +182,10 @@
     const hint = document.getElementById("timer-hint");
     if (hint) {
       if (state.active) {
-        hint.textContent = state.active.name + " · default " + state.active.restDefault + "s";
+        const same = timer.duration === state.active.restDefault;
+        hint.textContent =
+          state.active.name +
+          (same ? " · default " + state.active.restDefault + "s" : " · rest " + timer.duration + "s");
       } else {
         const next = M.planById(M.nextStrengthPlanId(state.history));
         hint.textContent = (next ? next.name : "Rest") + " · default " + restSeconds() + "s";
@@ -480,9 +484,172 @@
     return count + (count === 1 ? " set" : " sets");
   }
 
+  function exerciseTitle(ex) {
+    if (ex.blockItem) return ex.blockItem + ". " + ex.name;
+    if (ex.step) return ex.step + ". " + ex.name;
+    return ex.name;
+  }
+
   function exerciseLine(ex) {
     const rx = ex.prescription ? `<span>${esc(ex.prescription)}</span>` : "<span></span>";
-    return `<li><span>${esc(ex.name)}</span>${rx}</li>`;
+    return `<li><span>${esc(exerciseTitle(ex))}</span>${rx}</li>`;
+  }
+
+  function exerciseGroups(exercises) {
+    const groups = [];
+    exercises.forEach((ex, index) => {
+      const key = ex.block || "";
+      const prev = groups[groups.length - 1];
+      if (key && prev && prev.block === key) prev.items.push({ ex: ex, index: index });
+      else groups.push({ block: key, label: ex.blockLabel || "", items: [{ ex: ex, index: index }] });
+    });
+    return groups;
+  }
+
+  function blockStep(group) {
+    const step = group.items[0] && group.items[0].ex.step ? String(group.items[0].ex.step) : "";
+    const match = step.match(/^\d+/);
+    return match ? match[0] : "";
+  }
+
+  function renderPlanBody(plan) {
+    const groups = exerciseGroups(plan.exercises);
+    let html = "";
+    let pending = [];
+    function flush() {
+      if (!pending.length) return;
+      html += `<ul class="list">${pending.map(exerciseLine).join("")}</ul>`;
+      pending = [];
+    }
+    groups.forEach((group) => {
+      if (!group.block) {
+        group.items.forEach((item) => pending.push(item.ex));
+        return;
+      }
+      flush();
+      const rest = group.items[0].ex.restSeconds;
+      const step = blockStep(group);
+      html += `<section class="block"><p class="block-label">${esc(step)} · ${esc(group.label)}${rest ? " · rest " + rest + "s" : ""}</p><ul class="list">${group.items.map((item) => exerciseLine(item.ex)).join("")}</ul></section>`;
+    });
+    flush();
+    return html;
+  }
+
+  function setMark(ex, set, setIndex) {
+    if (set && set.kind === "warmup") return "WU";
+    let n = 0;
+    for (let i = 0; i <= setIndex; i++) {
+      if (!ex.sets[i] || ex.sets[i].kind === "warmup") continue;
+      n += 1;
+    }
+    return String(n);
+  }
+
+  function phaseWeeks(phase) {
+    if (phase === 1) return "1–4";
+    if (phase === 2) return "5–8";
+    return "9–12";
+  }
+
+  function renderFfgLauncher() {
+    const info = M.FIT_FOR_GOLF;
+    let html = `<p class="kicker">12 weeks · 3 phases</p>`;
+    html += `<h2>${esc(info.name)}</h2>`;
+    html += `<p class="meta">${esc(info.description)}</p>`;
+    html += `<div class="phase-row" role="group" aria-label="Fit For Golf phase">`;
+    [1, 2, 3].forEach((n) => {
+      const on = n === ffgPhase;
+      html += `<button type="button" data-action="ffg-phase" data-phase="${n}" class="${on ? "active" : ""}" aria-pressed="${on ? "true" : "false"}">Phase ${n}<span>Weeks ${phaseWeeks(n)}</span></button>`;
+    });
+    html += `</div>`;
+    html += `<p class="meta">Workout A, B, and C once each week · ~30 min with the warm-up</p>`;
+    html += `<div class="stack">`;
+    M.PLANS.filter((plan) => plan.group === "ffg" && plan.phase === ffgPhase).forEach((plan) => {
+      html += `<button type="button" class="btn block" data-action="start-plan" data-plan="${esc(plan.id)}"><strong>Start Workout ${esc(plan.workout)}</strong><br><span class="muted">${esc(String(plan.exercises.length))} exercises · rests ${esc(plan.restLabel)}</span></button>`;
+    });
+    html += `</div>`;
+    html += `<p class="fine">${esc(info.cadence)} Finishing one leaves the Day 1–3 kettlebell rotation where it is. Reps are editable targets. The dynamic warm-up is optional.</p>`;
+    return html;
+  }
+
+  function pickerButton(plan) {
+    return `<button type="button" class="btn block" data-action="start-plan" data-plan="${esc(plan.id)}">
+          <strong>${esc(plan.name)}</strong><br><span class="muted">${esc(plan.summary)}</span>
+        </button>`;
+  }
+
+  function planCard(plan) {
+    const body = plan.emom ? circuitList(plan) : renderPlanBody(plan);
+    const cue = plan.cue ? `<p class="fine">${esc(plan.cue)}</p>` : "";
+    return `<article class="card">
+          <h2>${esc(plan.name)}</h2>
+          <p class="meta">${esc(plan.summary)}</p>
+          ${body}
+          ${cue}
+          <button type="button" class="btn block" data-action="start-plan" data-plan="${esc(plan.id)}" style="margin-top:12px">Log this workout</button>
+        </article>`;
+  }
+
+  function minuteFor(plan, ex) {
+    if (!plan || !Array.isArray(plan.exercises)) return 0;
+    const planned = plan.exercises.find((item) => item.name === ex.name);
+    return planned && planned.minute ? planned.minute : 0;
+  }
+
+  function renderLoggedExercise(ex, exIndex, minute) {
+    const minuteAttr = minute ? ` data-minute="${minute}"` : "";
+    let html = `<article class="card ex${ex.optional ? " optional" : ""}"${minuteAttr} id="ex-${exIndex}">`;
+    html += `<div class="ex-head"><h3>${esc(exerciseTitle(ex))}</h3>`;
+    if (ex.optional) html += `<span class="badge">Optional</span>`;
+    else if (ex.prescription) html += `<span class="rx">${esc(ex.prescription)}</span>`;
+    html += `</div>`;
+    if (ex.optional) {
+      const lead = ex.note ? ex.note + ". " : "";
+      html += `<p class="note">${esc(lead)}10 min. Check it off, or skip into the first block.</p>`;
+    } else if (ex.note) html += `<p class="note">${esc(ex.note)}</p>`;
+    if (!ex.block && ex.restSeconds) html += `<p class="note">Rest ${esc(String(ex.restSeconds))}s</p>`;
+    if (ex.tracking === "check") {
+      const set = ex.sets[0];
+      let status = "Not yet";
+      if (set.done) status = "Done";
+      else if (ex.optional && ex.skipped) status = "Skipped";
+      html += `<div class="check-row">
+          <button type="button" class="check" data-action="toggle-set" data-ex="${exIndex}" data-set="0" aria-pressed="${set.done ? "true" : "false"}" aria-label="Mark ${esc(ex.name)} done">✓</button>
+          <span>${esc(status)}</span>
+        </div>`;
+      if (ex.optional && !set.done) {
+        html += `<button type="button" class="linkish" data-action="skip-optional" data-ex="${exIndex}">Skip warm-up</button>`;
+      }
+    } else {
+      const hasWarmup = ex.sets.some((set) => set.kind === "warmup");
+      const labelFor = M.trackingLabel(ex.tracking);
+      ex.sets.forEach((set, setIndex) => {
+        const mark = setMark(ex, set, setIndex);
+        const label = set.kind === "warmup" ? (ex.tracking === "reps-side" ? "WU/side" : "warm-up") : labelFor;
+        const aria = set.kind === "warmup"
+          ? "Mark warm-up set done"
+          : (hasWarmup ? "Mark work set " + mark + " done" : "Mark round " + mark + " done");
+        const weight = ex.weighted
+          ? `<label class="field"><span>${esc(state.settings.unit)}</span>
+              <input type="text" inputmode="decimal" data-field="weight" data-ex="${exIndex}" data-set="${setIndex}" value="${esc(weightValue(set))}" placeholder="—" />
+            </label>`
+          : "";
+        html += `<div class="set${ex.weighted ? "" : " no-weight"}${set.kind === "warmup" ? " warmup" : ""}">
+            <button type="button" class="check" data-action="toggle-set" data-ex="${exIndex}" data-set="${setIndex}" aria-pressed="${set.done ? "true" : "false"}" aria-label="${esc(aria)}">✓</button>
+            <div class="set-index">${esc(mark)}</div>
+            <label class="field"><span>${esc(label)}</span>
+              <input type="text" inputmode="decimal" data-field="reps" data-ex="${exIndex}" data-set="${setIndex}" value="${esc(set.reps)}" />
+            </label>
+            ${weight}
+          </div>`;
+      });
+      html += `<button type="button" class="linkish" data-action="add-set" data-ex="${exIndex}">Add set</button>`;
+      if (ex.sets.length > 1) {
+        html += ` <button type="button" class="linkish" data-action="remove-set" data-ex="${exIndex}">Remove last</button>`;
+      }
+    }
+    html += `</article>`;
+    return html;
   }
 
   function planPreview(plan, limit) {
@@ -534,6 +701,8 @@
       html += `<button type="button" class="btn block" data-action="start-plan" data-plan="${esc(plan.id)}">${esc(plan.name)}</button>`;
     });
     html += `</div>`;
+    html += `<p class="section-label">Fit For Golf</p>`;
+    html += `<article class="card">${renderFfgLauncher()}</article>`;
     if (last) {
       html += `<article class="card">
         <p class="kicker">Last workout</p>
@@ -547,13 +716,21 @@
 
   function renderWorkout() {
     if (!state.active) {
-      let html = `<h1>Workout</h1><p class="lede">Pick a plan. Sets, reps, and weight stay on this device.</p><div class="stack">`;
-      M.PLANS.forEach((plan) => {
-        html += `<button type="button" class="btn block" data-action="start-plan" data-plan="${esc(plan.id)}">
-          <strong>${esc(plan.name)}</strong><br><span class="muted">${esc(plan.summary)}</span>
-        </button>`;
+      let html = `<h1>Workout</h1><p class="lede">Pick a plan. Sets, reps, and weight stay on this device.</p>`;
+      html += `<p class="section-label">Training days</p><div class="stack">`;
+      M.PLANS.filter((plan) => plan.group === "days").forEach((plan) => {
+        html += pickerButton(plan);
       });
-      html += `</div>`;
+      html += `</div><p class="section-label">Any day</p><div class="stack">`;
+      M.PLANS.filter((plan) => plan.group === "standalone").forEach((plan) => {
+        html += pickerButton(plan);
+      });
+      html += `</div><p class="section-label">Warm-ups</p><div class="stack">`;
+      M.PLANS.filter((plan) => plan.group === "warmup" || plan.group === "golf").forEach((plan) => {
+        html += pickerButton(plan);
+      });
+      html += `</div><p class="section-label">Fit For Golf</p>`;
+      html += `<article class="card">${renderFfgLauncher()}</article>`;
       main.innerHTML = html;
       return;
     }
@@ -567,40 +744,21 @@
     } else {
       html += `<p class="meta">Rest default ${esc(String(session.restDefault))}s · <button type="button" class="linkish" data-action="open-timer">Open rest timer</button></p>`;
     }
-    session.exercises.forEach((ex, exIndex) => {
-      const planned = plan && plan.exercises.find((item) => item.name === ex.name);
-      const minute = planned && planned.minute ? planned.minute : 0;
-      html += `<article class="card ex"${minute ? ` data-minute="${minute}"` : ""}>
-        <div class="ex-head"><h3>${esc(ex.name)}</h3>${ex.prescription ? `<span class="rx">${esc(ex.prescription)}</span>` : ""}</div>`;
-      if (ex.note) html += `<p class="note">${esc(ex.note)}</p>`;
-      if (ex.tracking === "check") {
-        const set = ex.sets[0];
-        html += `<div class="check-row">
-          <button type="button" class="check" data-action="toggle-set" data-ex="${exIndex}" data-set="0" aria-pressed="${set.done ? "true" : "false"}" aria-label="Mark ${esc(ex.name)} done">✓</button>
-          <span>${set.done ? "Done" : "Not yet"}</span>
-        </div>`;
-      } else {
-        const label = M.trackingLabel(ex.tracking);
-        ex.sets.forEach((set, setIndex) => {
-          const weight = ex.weighted ? `
-            <label class="field"><span>${esc(state.settings.unit)}</span>
-              <input type="text" inputmode="decimal" data-field="weight" data-ex="${exIndex}" data-set="${setIndex}" value="${esc(weightValue(set))}" placeholder="—" />
-            </label>` : "";
-          html += `<div class="set${ex.weighted ? "" : " no-weight"}">
-            <button type="button" class="check" data-action="toggle-set" data-ex="${exIndex}" data-set="${setIndex}" aria-pressed="${set.done ? "true" : "false"}" aria-label="Mark round ${setIndex + 1} done">✓</button>
-            <div class="set-index">${setIndex + 1}</div>
-            <label class="field"><span>${esc(label)}</span>
-              <input type="text" inputmode="decimal" data-field="reps" data-ex="${exIndex}" data-set="${setIndex}" value="${esc(set.reps)}" />
-            </label>
-            ${weight}
-          </div>`;
+    exerciseGroups(session.exercises).forEach((group) => {
+      if (group.block) {
+        const rest = group.items[0].ex.restSeconds;
+        const step = blockStep(group);
+        html += `<section class="block" id="block-${esc(group.block)}">`;
+        html += `<p class="block-label">${esc(step)} · ${esc(group.label)}${rest ? " · rest " + rest + "s" : ""}</p>`;
+        group.items.forEach((item) => {
+          html += renderLoggedExercise(item.ex, item.index, minuteFor(plan, item.ex));
         });
-        html += `<button type="button" class="linkish" data-action="add-set" data-ex="${exIndex}">Add set</button>`;
-        if (ex.sets.length > 1) {
-          html += ` <button type="button" class="linkish" data-action="remove-set" data-ex="${exIndex}">Remove last</button>`;
-        }
+        html += `</section>`;
+      } else {
+        group.items.forEach((item) => {
+          html += renderLoggedExercise(item.ex, item.index, minuteFor(plan, item.ex));
+        });
       }
-      html += `</article>`;
     });
     html += `<div class="workout-foot">
       <label class="field"><span>Notes</span>
@@ -630,11 +788,21 @@
         </button>`;
       if (open) {
         html += `<div class="history-detail">`;
+        let lastBlock = "";
         session.exercises.forEach((ex) => {
-          html += `<h3 style="margin-top:10px">${esc(ex.name)}</h3>`;
+          if (ex.block && ex.block !== lastBlock) {
+            html += `<p class="block-label">${esc(ex.blockLabel || "Superset")}</p>`;
+          }
+          lastBlock = ex.block || "";
+          html += `<h3 style="margin-top:10px">${esc(exerciseTitle(ex))}</h3>`;
           ex.sets.forEach((set, index) => {
             let detail = "—";
-            if (ex.tracking === "check") detail = set.done ? "Done" : "Skipped";
+            if (ex.tracking === "check") {
+              if (set.done) detail = "Done";
+              else if (ex.skipped) detail = "Skipped";
+              else if (ex.optional) detail = "Optional";
+              else detail = "Skipped";
+            }
             else {
               const bits = [];
               if (set.reps !== "") bits.push(set.reps + " " + M.trackingLabel(ex.tracking));
@@ -644,7 +812,9 @@
               }
               detail = bits.join(" · ") || "—";
             }
-            html += `<div class="mini-set${set.done ? " done" : ""}"><span>${ex.tracking === "check" ? "" : index + 1}</span><span>${esc(detail)}${set.done ? "" : " · open"}</span></div>`;
+            const mark = ex.tracking === "check" ? "" : setMark(ex, set, index);
+            const warm = set.kind === "warmup" ? " warmup" : "";
+            html += `<div class="mini-set${set.done ? " done" : ""}${warm}"><span>${esc(mark)}</span><span>${esc(detail)}${set.done ? "" : " · open"}</span></div>`;
           });
         });
         if (session.notes) html += `<p class="note">${esc(session.notes)}</p>`;
@@ -669,13 +839,21 @@
       if (!plans.length) return;
       html += `<p class="section-label">${esc(title)}</p>`;
       plans.forEach((plan) => {
-        html += `<article class="card">
-          <h2>${esc(plan.name)}</h2>
-          <p class="meta">${esc(plan.summary)}</p>
-          ${plan.emom ? circuitList(plan) : `<ul class="list">${plan.exercises.map(exerciseLine).join("")}</ul>`}
-          ${plan.cue ? `<p class="fine">${esc(plan.cue)}</p>` : ""}
-          <button type="button" class="btn block" data-action="start-plan" data-plan="${esc(plan.id)}" style="margin-top:12px">Log this workout</button>
-        </article>`;
+        html += planCard(plan);
+      });
+    });
+    const info = M.FIT_FOR_GOLF;
+    html += `<p class="section-label">Fit For Golf — 30 Minute Gym</p>`;
+    html += `<article class="card">
+      <h2>${esc(info.name)}</h2>
+      <p class="meta">${esc(info.description)}</p>
+      <p class="fine">${esc(info.cadence)} About 30 minutes with the optional 10-minute warm-up. Reps are editable targets. These workouts do not change the Day 1–3 rotation.</p>
+    </article>`;
+    [1, 2, 3].forEach((phase) => {
+      const sample = M.PLANS.find((plan) => plan.group === "ffg" && plan.phase === phase);
+      html += `<p class="section-label">Phase ${phase} · Weeks ${esc(sample.weeks)}</p>`;
+      M.PLANS.filter((plan) => plan.group === "ffg" && plan.phase === phase).forEach((plan) => {
+        html += planCard(plan);
       });
     });
     main.innerHTML = html;
@@ -976,6 +1154,23 @@
       startPlan(button.dataset.plan);
       return;
     }
+    if (action === "ffg-phase") {
+      const phase = Number(button.dataset.phase);
+      if (phase === 1 || phase === 2 || phase === 3) ffgPhase = phase;
+      render();
+      return;
+    }
+    if (action === "skip-optional") {
+      const ex = state.active && state.active.exercises[Number(button.dataset.ex)];
+      if (!ex || !ex.optional) return;
+      ex.skipped = true;
+      if (ex.sets[0]) ex.sets[0].done = false;
+      save();
+      render();
+      const next = main.querySelector(".block, .ex:not(.optional)");
+      if (next && next.scrollIntoView) next.scrollIntoView({ block: "start" });
+      return;
+    }
     if (action === "emom-toggle") {
       const plan = activeEmomPlan();
       if (!plan) return;
@@ -1021,7 +1216,11 @@
       const set = ex && ex.sets[Number(button.dataset.set)];
       if (!set) return;
       set.done = !set.done;
-      if (set.done) rememberWeight(ex, set);
+      if (set.done) {
+        if (ex.skipped) delete ex.skipped;
+        rememberWeight(ex, set);
+        if (!timer.running && ex.restSeconds) setDuration(ex.restSeconds);
+      }
       save();
       render();
       return;

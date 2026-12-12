@@ -1,7 +1,7 @@
 {
   "name": "Bellwork",
   "short_name": "Bellwork",
-  "description": "Kettlebell workout tracker. Plans, set logging, and a rest timer — stored on this device.",
+  "description": "Kettlebell days, a 30-minute EMOM, and the Fit For Golf gym. Plans, set logging, and timers — stored on this device.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
