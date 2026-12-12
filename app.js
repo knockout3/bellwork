@@ -15,6 +15,8 @@
   let expandedId = null;
   let toastTimer = 0;
   let audioCtx = null;
+  let announcedCue = null;
+  let wakeSentinel = null;
 
   const timer = {
     duration: 75,
@@ -84,7 +86,8 @@
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     if (!audioCtx) audioCtx = new AC();
-    if (audioCtx.state === "suspended") audioCtx.resume();
+    /* "interrupted" on iOS is not "suspended", and a running context must be left alone. */
+    if (audioCtx.state !== "running") audioCtx.resume();
   }
 
   function chime() {
@@ -114,7 +117,10 @@
   }
 
   function tick() {
-    if (!timer.running) return;
+    if (!timer.running) {
+      tickSessionClock();
+      return;
+    }
     const left = Math.max(0, Math.round((timer.endsAt - Date.now()) / 1000));
     if (left !== timer.remaining) {
       timer.remaining = left;
@@ -127,6 +133,7 @@
       chime();
       toast("Rest complete");
     }
+    tickSessionClock();
   }
 
   function updateTimerDom() {
@@ -255,6 +262,197 @@
     return html;
   }
 
+  function cueKey(snap) {
+    if (!snap) return "";
+    if (snap.done) return "done";
+    if (snap.mode === "flow") return "flow";
+    return "m" + snap.minute;
+  }
+
+  function setText(el, text) {
+    if (el && el.textContent !== text) el.textContent = text;
+  }
+
+  function clockToggleLabel(clock, snap) {
+    if (clock.running && !snap.done) return "Pause";
+    if (snap.done || !(snap.remainingMs > 0)) return "Restart";
+    if (snap.remainingMs < clock.totalMs) return "Resume";
+    return "Start";
+  }
+
+  function syncWakeLock(want) {
+    if (!navigator.wakeLock) return;
+    if (!want) {
+      const current = wakeSentinel;
+      wakeSentinel = null;
+      if (current) current.release().catch(() => {});
+      return;
+    }
+    if (wakeSentinel) return;
+    navigator.wakeLock.request("screen").then((sentinel) => {
+      wakeSentinel = sentinel;
+      if (!state.active || !state.active.clock || !state.active.clock.running) {
+        wakeSentinel = null;
+        sentinel.release().catch(() => {});
+        return;
+      }
+      sentinel.addEventListener("release", () => {
+        if (wakeSentinel === sentinel) wakeSentinel = null;
+      });
+    }).catch(() => {});
+  }
+
+  function settleSessionClock() {
+    const session = state.active;
+    const clock = session && session.clock;
+    if (!clock) {
+      announcedCue = null;
+      syncWakeLock(false);
+      return;
+    }
+    const snap = M.clockSnapshot(clock, Date.now(), session.exercises.length);
+    if (clock.running && snap.done) {
+      clock.running = false;
+      clock.endsAt = null;
+      clock.remainingMs = 0;
+      save();
+    }
+    announcedCue = cueKey(snap);
+    syncWakeLock(Boolean(clock.running));
+  }
+
+  function paintClock(snap) {
+    const session = state.active;
+    if (!session || !snap) return;
+    const flow = snap.mode === "flow";
+    const kicker = snap.done ? "Complete" : flow ? "5-min flow" : "Minute " + snap.minute + " of 5";
+    const title = snap.done
+      ? "5 minutes"
+      : flow
+        ? "Mobility flow"
+        : session.exercises[snap.exerciseIndex]
+          ? session.exercises[snap.exerciseIndex].name
+          : "";
+    setText(document.getElementById("clock-kicker"), kicker);
+    setText(document.getElementById("clock-title"), title);
+    setText(document.getElementById("clock-readout"), M.clockReadout(snap));
+    setText(document.getElementById("clock-toggle"), session.clock ? clockToggleLabel(session.clock, snap) : "Start");
+    document.querySelectorAll("[data-minute]").forEach((el) => {
+      const on = !snap.done && Number(el.dataset.minute) === snap.minute;
+      el.classList.toggle("on", on);
+      if (on) el.setAttribute("aria-current", "step");
+      else el.removeAttribute("aria-current");
+    });
+    document.querySelectorAll("[data-ex-index]").forEach((el) => {
+      const on = !flow && !snap.done && Number(el.dataset.exIndex) === snap.exerciseIndex;
+      el.classList.toggle("ex-now", on);
+    });
+  }
+
+  function clockShell(session) {
+    const flow = session.clock && session.clock.mode === "flow";
+    let strip = "";
+    if (!flow) {
+      strip = `<ol class="minute-strip">`;
+      for (let minute = 1; minute <= 5; minute++) {
+        const ex = session.exercises[(minute - 1) % 2];
+        strip += `<li data-minute="${minute}"><span class="min-num">${minute}</span><span>${esc(ex ? ex.name : "")}</span></li>`;
+      }
+      strip += `</ol>`;
+    }
+    const label = flow ? "5-minute mobility flow" : "5-minute EMOM";
+    return `<article class="card clock-card" id="session-clock" data-mode="${flow ? "flow" : "emom"}" role="timer" aria-label="${label}">
+      <p class="kicker" id="clock-kicker" aria-live="polite"></p>
+      <h2 id="clock-title"></h2>
+      <div class="session-readout" id="clock-readout">0:00</div>
+      ${strip}
+      <div class="btn-row clock-actions">
+        <button type="button" class="btn primary" id="clock-toggle" data-action="clock-toggle">Start</button>
+        <button type="button" class="btn" id="clock-reset" data-action="clock-reset">Reset</button>
+      </div>
+    </article>`;
+  }
+
+  function toggleSessionClock() {
+    const session = state.active;
+    const clock = session && session.clock;
+    if (!clock) return;
+    primeAudio();
+    const now = Date.now();
+    if (clock.running) {
+      clock.remainingMs = Math.max(0, Math.round(clock.endsAt - now));
+      clock.running = false;
+      clock.endsAt = null;
+      syncWakeLock(false);
+    } else {
+      if (!(clock.remainingMs > 0)) clock.remainingMs = clock.totalMs;
+      clock.running = true;
+      clock.endsAt = now + clock.remainingMs;
+      syncWakeLock(true);
+    }
+    const snap = M.clockSnapshot(clock, now, session.exercises.length);
+    announcedCue = cueKey(snap);
+    save();
+    paintClock(snap);
+  }
+
+  function resetSessionClock() {
+    const session = state.active;
+    const clock = session && session.clock;
+    if (!clock) return;
+    clock.running = false;
+    clock.endsAt = null;
+    clock.remainingMs = clock.totalMs;
+    syncWakeLock(false);
+    const snap = M.clockSnapshot(clock, Date.now(), session.exercises.length);
+    announcedCue = cueKey(snap);
+    save();
+    paintClock(snap);
+  }
+
+  function tickSessionClock() {
+    const session = state.active;
+    const clock = session && session.clock;
+    if (!clock) return;
+    const now = Date.now();
+    const snap = M.clockSnapshot(clock, now, session.exercises.length);
+    const wasRunning = clock.running;
+    if (wasRunning && snap.done) {
+      clock.running = false;
+      clock.endsAt = null;
+      clock.remainingMs = 0;
+      syncWakeLock(false);
+      save();
+    }
+    const key = cueKey(snap);
+    if (wasRunning && announcedCue && announcedCue !== key) {
+      chime();
+      if (key === "done") toast("5 minutes complete");
+      else if (snap.mode === "emom") {
+        const ex = session.exercises[snap.exerciseIndex];
+        toast(ex ? "Minute " + snap.minute + " · " + ex.name : "Next minute");
+      }
+    }
+    announcedCue = key;
+    paintClock(snap);
+  }
+
+  function dailyCard() {
+    const plan = M.dailyPlanForDate(new Date());
+    if (!plan) return "";
+    const here = state.active && state.active.planId === plan.id;
+    const action = here ? "tab" : "start-plan";
+    const extra = here ? ' data-tab="workout"' : ` data-plan="${esc(plan.id)}"`;
+    const label = here ? "Resume 5-min" : plan.format === "flow" ? "Start 5-min flow" : "Start 5-min EMOM";
+    return `<article class="card daily-card">
+      <p class="kicker">5-Min Daily DB</p>
+      <h2>${esc(plan.name)}</h2>
+      <p class="meta">${esc(plan.summary)}</p>
+      <ul class="list">${plan.exercises.map(exerciseLine).join("")}</ul>
+      <button type="button" class="btn block" data-action="${action}"${extra} style="margin-top:12px">${esc(label)}</button>
+    </article>`;
+  }
+
   function renderToday() {
     const next = M.planById(M.nextStrengthPlanId(state.history));
     const last = state.history[0];
@@ -262,10 +460,13 @@
     html += `<p class="kicker">${esc(todayLabel())}</p>`;
     html += `<h1>Today</h1>`;
     if (state.active) {
+      const activeMeta = state.active.clock
+        ? (state.active.clock.mode === "flow" ? "5-min flow" : "5-min EMOM") + " · " + setsLabel(loggedCount(state.active)) + " checked"
+        : setsLabel(loggedCount(state.active)) + " checked · rest " + state.active.restDefault + "s";
       html += `<article class="card hero">
         <p class="kicker">In progress</p>
         <h2>${esc(state.active.name)}</h2>
-        <p class="meta">${esc(setsLabel(loggedCount(state.active)))} checked · rest ${esc(String(state.active.restDefault))}s</p>
+        <p class="meta">${esc(activeMeta)}</p>
         <button type="button" class="btn primary block" data-action="tab" data-tab="workout">Resume workout</button>
       </article>`;
     }
@@ -276,6 +477,7 @@
       ${planPreview(next, 4)}
       <button type="button" class="btn primary block" data-action="start-plan" data-plan="${esc(next.id)}">Start ${esc(next.name)}</button>
     </article>`;
+    html += dailyCard();
     html += `<p class="section-label">Warm-ups</p><div class="stack">`;
     ["kb-warmup", "golf-range", "golf-mobility"].forEach((id) => {
       const plan = M.planById(id);
@@ -295,22 +497,38 @@
 
   function renderWorkout() {
     if (!state.active) {
-      let html = `<h1>Workout</h1><p class="lede">Pick a plan. Sets, reps, and weight stay on this device.</p><div class="stack">`;
-      M.PLANS.forEach((plan) => {
-        html += `<button type="button" class="btn block" data-action="start-plan" data-plan="${esc(plan.id)}">
-          <strong>${esc(plan.name)}</strong><br><span class="muted">${esc(plan.summary)}</span>
-        </button>`;
+      const groups = [
+        ["days", "Training days"],
+        ["daily", "5-Min Daily DB"],
+        ["warmup", "Warm-ups"],
+        ["golf", "Golf"],
+      ];
+      let html = `<h1>Workout</h1><p class="lede">Pick a plan. Sets, reps, and weight stay on this device.</p>`;
+      groups.forEach(([group, title]) => {
+        const plans = M.PLANS.filter((plan) => plan.group === group);
+        if (!plans.length) return;
+        html += `<p class="section-label">${esc(title)}</p><div class="stack">`;
+        plans.forEach((plan) => {
+          html += `<button type="button" class="btn block" data-action="start-plan" data-plan="${esc(plan.id)}">
+            <strong>${esc(plan.name)}</strong><br><span class="muted">${esc(plan.summary)}</span>
+          </button>`;
+        });
+        html += `</div>`;
       });
-      html += `</div>`;
       main.innerHTML = html;
       return;
     }
 
     const session = state.active;
+    const snap = session.clock ? M.clockSnapshot(session.clock, Date.now(), session.exercises.length) : null;
     let html = `<p class="kicker">Logging</p><h1>${esc(session.name)}</h1>`;
-    html += `<p class="meta">Rest default ${esc(String(session.restDefault))}s · <button type="button" class="linkish" data-action="open-timer">Open rest timer</button></p>`;
+    if (snap) html += clockShell(session);
+    const clockNote = snap
+      ? (snap.mode === "flow" ? "One 5:00 flow" : "60s each minute, alternating")
+      : "Rest default " + session.restDefault + "s";
+    html += `<p class="meta">${esc(clockNote)} · <button type="button" class="linkish" data-action="open-timer">Open rest timer</button></p>`;
     session.exercises.forEach((ex, exIndex) => {
-      html += `<article class="card ex">
+      html += `<article class="card ex" data-ex-index="${exIndex}">
         <div class="ex-head"><h3>${esc(ex.name)}</h3>${ex.prescription ? `<span class="rx">${esc(ex.prescription)}</span>` : ""}</div>`;
       if (ex.note) html += `<p class="note">${esc(ex.note)}</p>`;
       if (ex.tracking === "check") {
@@ -352,6 +570,7 @@
       </div>
     </div>`;
     main.innerHTML = html;
+    if (snap) paintClock(snap);
   }
 
   function renderProgress() {
@@ -399,6 +618,7 @@
   function renderPlans() {
     const groups = [
       ["days", "Training days"],
+      ["daily", "5-Min Daily Dumbbell"],
       ["warmup", "Kettlebell warm-up"],
       ["golf", "Golf warm-ups"],
     ];
@@ -480,11 +700,13 @@
     const plan = M.planById(id);
     if (!plan) return;
     if (state.active && !window.confirm("Replace the workout in progress? It will not be saved.")) return;
+    syncWakeLock(false);
+    announcedCue = null;
     state.active = M.createSession(plan, {
       unit: state.settings.unit,
       lastWeights: state.settings.lastWeights,
     });
-    if (!timer.running) setDuration(plan.restDefault);
+    if (!timer.running && plan.format !== "emom" && plan.format !== "flow") setDuration(plan.restDefault);
     save();
     tab = "workout";
     closeSheets();
@@ -494,6 +716,9 @@
   function finish() {
     if (!state.active) return;
     const session = state.active;
+    syncWakeLock(false);
+    announcedCue = null;
+    delete session.clock;
     session.completedAt = new Date().toISOString();
     session.exercises.forEach((ex) => {
       ex.sets.forEach((set) => rememberWeight(ex, set));
@@ -510,6 +735,8 @@
   function discard() {
     if (!state.active) return;
     if (!window.confirm("Discard this workout? It will not be saved.")) return;
+    syncWakeLock(false);
+    announcedCue = null;
     state.active = null;
     save();
     render();
@@ -627,6 +854,14 @@
       render();
       return;
     }
+    if (action === "clock-toggle") {
+      toggleSessionClock();
+      return;
+    }
+    if (action === "clock-reset") {
+      resetSessionClock();
+      return;
+    }
     if (action === "timer-toggle") {
       primeAudio();
       if (timer.running) {
@@ -697,12 +932,18 @@
   window.addEventListener("storage", (event) => {
     if (event.key !== M.STORAGE_KEY) return;
     state = load();
+    settleSessionClock();
     render();
+  });
+  document.addEventListener("visibilitychange", () => {
+    const running = state.active && state.active.clock && state.active.clock.running;
+    if (document.visibilityState === "visible" && running) syncWakeLock(true);
   });
 
   const initial = location.hash.replace("#", "");
   if (TABS.includes(initial)) tab = initial;
   state = load();
+  settleSessionClock();
   setDuration(restSeconds());
   render();
   setInterval(tick, 250);
