@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
-  <meta name="description" content="Bellwork is a kettlebell workout tracker with a 5-minute daily dumbbell. Log sets, follow the plan, and rest between rounds." />
+  <meta name="description" content="Bellwork logs kettlebell days, a 30-minute EMOM, a 5-minute daily dumbbell, and the Fit For Golf gym program. Plans, sets, and timers stay on this device." />
   <meta name="theme-color" content="#141210" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -38,6 +38,11 @@
       </div>
     </header>
 
+    <div id="update-banner" class="update-banner" hidden>
+      <span>Update ready</span>
+      <button type="button" class="btn" data-action="reload-app">Reload</button>
+    </div>
+
     <main id="main"></main>
 
     <nav class="tabs" aria-label="Sections">
@@ -66,7 +71,7 @@
         <button type="button" data-action="timer-preset" data-seconds="75">75s</button>
         <button type="button" data-action="timer-preset" data-seconds="90">90s</button>
       </div>
-      <p class="fine">Days 1 and 2 default to 75 seconds. Day 3 defaults to 90.</p>
+      <p class="fine">Days 1 and 2 default to 75 seconds. Day 3 defaults to 90. The 30-minute full body keeps its own 60-second clock. Fit For Golf rests about 30 seconds on circuits, 45 on accessories, and 60–75 on the main lifts.</p>
       <div class="row-actions">
         <button type="button" class="btn ghost" data-action="timer-adjust" data-delta="-15">−15</button>
         <button type="button" class="btn primary" id="timer-toggle" data-action="timer-toggle">Start</button>
@@ -91,8 +96,10 @@
       <div class="stack">
         <button type="button" class="btn block" data-action="export">Export JSON</button>
         <button type="button" class="btn block" data-action="import">Import JSON</button>
+        <button type="button" class="btn block" id="download-corrupt" data-action="download-corrupt" hidden>Download raw data</button>
         <input id="import-file" type="file" accept="application/json,.json" hidden />
       </div>
+      <p id="backup-reminder" class="fine backup-reminder" hidden></p>
       <p class="fine">Everything lives in this browser under <code>bellwork.v1</code>. Nothing is uploaded.</p>
       <button type="button" class="btn block ghost" data-action="close-settings">Close</button>
     </div>
