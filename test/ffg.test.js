@@ -211,8 +211,8 @@ test("Fit For Golf is nine workouts beside the kettlebell rotation", () => {
   assert.equal(model.FIT_FOR_GOLF.name, "Fit For Golf — 30 Minute Gym");
   assert.match(model.FIT_FOR_GOLF.description, /30 minutes/);
   assert.deepEqual(
-    model.PLANS.slice(0, 6).map((plan) => plan.id),
-    ["day1", "day2", "day3", "kb-warmup", "golf-range", "golf-mobility"]
+    model.PLANS.slice(0, 7).map((plan) => plan.id),
+    ["day1", "day2", "day3", "full-body-30", "kb-warmup", "golf-range", "golf-mobility"]
   );
   assert.deepEqual(
     model.PLANS.filter((plan) => plan.group === "days").map((plan) => plan.id),
@@ -493,5 +493,5 @@ test("the screen can group supersets and skip the warm-up", () => {
   assert.match(css, /\.ex\.optional/);
   assert.match(css, /\.set\.warmup/);
   assert.match(css, /\.phase-row/);
-  assert.match(read("sw.js"), /bellwork-shell-v4/);
+  assert.match(read("sw.js"), /bellwork-shell-v6/);
 });

@@ -10,6 +10,8 @@
   const TABS = ["today", "workout", "progress", "plans"];
   let state = M.emptyState();
   let persist = true;
+  let recovery = false;
+  let corruptSnapshot = null;
   let tab = "today";
   let ffgPhase = 1;
   let renderedTab = null;
@@ -22,6 +24,15 @@
     remaining: 75,
     running: false,
     endsAt: 0,
+  };
+
+  /* Separate from the header rest timer. Banked seconds survive pause. */
+  const emom = {
+    running: false,
+    banked: 0,
+    startedAt: 0,
+    mark: "",
+    armed: false,
   };
 
   function esc(value) {
@@ -38,14 +49,26 @@
       raw = localStorage.getItem(M.STORAGE_KEY);
     } catch (err) {
       persist = false;
+      recovery = false;
       return M.emptyState();
     }
-    if (!raw) return M.emptyState();
+    if (!raw) {
+      recovery = false;
+      return M.emptyState();
+    }
     try {
       const clean = M.sanitizeState(JSON.parse(raw));
       if (!clean) throw new Error("bad");
+      recovery = false;
       return clean;
     } catch (err) {
+      corruptSnapshot = raw;
+      try {
+        localStorage.setItem(M.CORRUPT_STORAGE_KEY, raw);
+      } catch (writeErr) {
+        /* the in-memory copy still lets this session download the raw payload */
+      }
+      recovery = true;
       persist = false;
       return M.emptyState();
     }
@@ -85,7 +108,13 @@
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     if (!audioCtx) audioCtx = new AC();
-    if (audioCtx.state === "suspended") audioCtx.resume();
+    resumeAudio();
+  }
+
+  /* iOS can park the context in "interrupted" as well as "suspended". */
+  function resumeAudio() {
+    if (!audioCtx || audioCtx.state === "running") return;
+    audioCtx.resume().catch(() => {});
   }
 
   function chime() {
@@ -115,19 +144,23 @@
   }
 
   function tick() {
-    if (!timer.running) return;
-    const left = Math.max(0, Math.round((timer.endsAt - Date.now()) / 1000));
-    if (left !== timer.remaining) {
-      timer.remaining = left;
-      updateTimerDom();
+    if (timer.running) {
+      const left = Math.max(0, Math.round((timer.endsAt - Date.now()) / 1000));
+      if (left !== timer.remaining) {
+        timer.remaining = left;
+        updateTimerDom();
+      }
+      if (left <= 0) {
+        timer.running = false;
+        timer.remaining = 0;
+        updateTimerDom();
+        if (!activeEmomPlan()) {
+          chime();
+          toast("Rest complete");
+        }
+      }
     }
-    if (left <= 0) {
-      timer.running = false;
-      timer.remaining = 0;
-      updateTimerDom();
-      chime();
-      toast("Rest complete");
-    }
+    syncEmom();
   }
 
   function updateTimerDom() {
@@ -230,6 +263,211 @@
       month: "long",
       day: "numeric",
     });
+  }
+
+  function emomElapsed() {
+    return M.emomElapsedSeconds(emom, Date.now());
+  }
+
+  function emomSessionId() {
+    if (!state.active || !activeEmomPlan()) return null;
+    return state.active.id;
+  }
+
+  function setEmom(clock) {
+    emom.running = !!clock.running;
+    emom.banked = clock.banked || 0;
+    emom.startedAt = clock.startedAt || 0;
+    emom.mark = clock.mark || "";
+    emom.armed = !!clock.armed;
+  }
+
+  function emomSnapshot() {
+    return [emom.running, emom.banked, emom.startedAt, emom.mark, emom.armed].join("|");
+  }
+
+  function readStoredEmom() {
+    try {
+      const raw = localStorage.getItem(M.EMOM_STORAGE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === "object" ? parsed : null;
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function persistEmom() {
+    try {
+      const sessionId = emomSessionId();
+      const meaningful = !!(sessionId && (emom.running || emom.banked > 0));
+      if (meaningful) {
+        localStorage.setItem(
+          M.EMOM_STORAGE_KEY,
+          JSON.stringify({
+            sessionId: sessionId,
+            running: emom.running,
+            banked: emom.banked,
+            startedAt: emom.startedAt,
+            mark: emom.mark,
+            armed: emom.armed,
+          })
+        );
+        return;
+      }
+      const existing = readStoredEmom();
+      if (existing && (!sessionId || existing.sessionId === sessionId)) {
+        localStorage.removeItem(M.EMOM_STORAGE_KEY);
+      }
+    } catch (err) {
+      /* the in-memory clock still runs for this page view */
+    }
+  }
+
+  function restoreEmom() {
+    setEmom(M.emomRestore(readStoredEmom(), emomSessionId()));
+  }
+
+  function clearEmom() {
+    setEmom(M.emomReset());
+    try {
+      localStorage.removeItem(M.EMOM_STORAGE_KEY);
+    } catch (err) {
+      /* a later save still clears it when storage works */
+    }
+    syncWakeLock();
+  }
+
+  let wakeLock = null;
+  let wakeWanted = false;
+  let wakePending = false;
+
+  function syncWakeLock() {
+    wakeWanted = !!(emom.running && document.visibilityState !== "hidden");
+    if (!wakeWanted) {
+      const lock = wakeLock;
+      wakeLock = null;
+      if (lock) lock.release().catch(() => {});
+      return;
+    }
+    if (!navigator.wakeLock || wakeLock || wakePending) return;
+    wakePending = true;
+    navigator.wakeLock.request("screen").then((lock) => {
+        wakePending = false;
+        if (!wakeWanted) {
+          lock.release().catch(() => {});
+          return;
+        }
+        wakeLock = lock;
+        lock.addEventListener("release", () => {
+          if (wakeLock === lock) wakeLock = null;
+          if (wakeWanted) syncWakeLock();
+        });
+      })
+      .catch(() => {
+        wakePending = false;
+      });
+  }
+
+  function activeEmomPlan() {
+    if (!state.active) return null;
+    const plan = M.planById(state.active.planId);
+    if (!plan || !plan.emom) return null;
+    return plan;
+  }
+
+  function syncEmom() {
+    const plan = activeEmomPlan();
+    if (!plan) return;
+    const before = emomSnapshot();
+    const pos = M.emomPosition(emomElapsed(), plan);
+    const result = M.emomSync(emom, pos);
+    setEmom(result.clock);
+    if (result.chime) chime();
+    if (result.notice) toast(result.notice.text);
+    if (emomSnapshot() !== before) {
+      persistEmom();
+      syncWakeLock();
+    }
+    updateEmomDom();
+  }
+
+  function syncHeaderTimer() {
+    const emomOn = !!activeEmomPlan();
+    const btn = document.querySelector(".timer-btn");
+    if (btn) btn.hidden = emomOn;
+    if (emomOn && timer.running) {
+      timer.remaining = Math.max(0, Math.round((timer.endsAt - Date.now()) / 1000));
+      timer.running = false;
+      updateTimerDom();
+    }
+  }
+
+  function updateEmomDom() {
+    const plan = activeEmomPlan();
+    const clock = document.getElementById("emom-clock");
+    if (!plan || !clock) return;
+    const pos = M.emomPosition(emomElapsed(), plan);
+    clock.textContent = pos.done ? "0:00" : M.formatClock(pos.remaining);
+    const round = document.getElementById("emom-round");
+    if (round) {
+      round.textContent = pos.done ? "Complete" : "Round " + pos.round + " of " + pos.rounds;
+    }
+    const station = document.getElementById("emom-station");
+    if (station) station.textContent = pos.name;
+    const detail = document.getElementById("emom-detail");
+    if (detail) {
+      detail.textContent = pos.done
+        ? "30 minutes"
+        : "Minute " + pos.minute + " · " + M.formatClock(pos.total - pos.elapsed) + " left";
+    }
+    document.querySelectorAll("[data-emom-minute]").forEach((row) => {
+      const minute = Number(row.dataset.emomMinute);
+      row.classList.toggle("now", !pos.done && minute === pos.minute);
+      row.classList.toggle("done", pos.done || minute < pos.minute);
+    });
+    document.querySelectorAll(".ex[data-minute]").forEach((card) => {
+      card.classList.toggle("is-current", !pos.done && Number(card.dataset.minute) === pos.minute);
+    });
+    const toggle = document.getElementById("emom-toggle");
+    if (toggle) {
+      if (emom.running) toggle.textContent = "Pause";
+      else if (pos.done) toggle.textContent = "Restart";
+      else if (pos.elapsed > 0) toggle.textContent = "Resume";
+      else toggle.textContent = "Start";
+    }
+  }
+
+  function circuitList(plan) {
+    const stations = M.circuitStations(plan);
+    if (!stations) return `<ul class="list">${plan.exercises.map(exerciseLine).join("")}</ul>`;
+    return `<ul class="list">${stations
+      .map((station) => `<li><span>${station.minute} · ${esc(station.name)}</span><span>${esc(station.detail)}</span></li>`)
+      .join("")}</ul>`;
+  }
+
+  function emomMarkup(plan) {
+    const stations = M.circuitStations(plan) || [];
+    const rows = stations
+      .map(
+        (station) =>
+          `<li data-emom-minute="${station.minute}"><span>${station.minute} · ${esc(station.name)}</span><span>${esc(station.detail)}</span></li>`
+      )
+      .join("");
+    return `<div class="emom-sticky" role="region" aria-label="EMOM clock">
+      <div id="emom-clock" class="emom-clock">1:00</div>
+      <div class="emom-copy">
+        <p class="kicker" id="emom-round">Round 1 of ${plan.rounds}</p>
+        <strong id="emom-station">${esc(stations[0] ? stations[0].name : "")}</strong>
+        <span id="emom-detail" class="emom-sub">Minute 1 · 30:00 left</span>
+      </div>
+      <button type="button" class="btn primary" id="emom-toggle" data-action="emom-toggle">Start</button>
+    </div>
+    <article class="card emom-card">
+      <ul class="emom-stations">${rows}</ul>
+      <p class="fine">${esc(plan.cue || "")}</p>
+      <button type="button" class="btn block ghost" data-action="emom-reset">Reset clock</button>
+    </article>`;
   }
 
   function loggedCount(session) {
@@ -341,16 +579,26 @@
   }
 
   function planCard(plan) {
+    const body = plan.emom ? circuitList(plan) : renderPlanBody(plan);
+    const cue = plan.cue ? `<p class="fine">${esc(plan.cue)}</p>` : "";
     return `<article class="card">
           <h2>${esc(plan.name)}</h2>
           <p class="meta">${esc(plan.summary)}</p>
-          ${renderPlanBody(plan)}
+          ${body}
+          ${cue}
           <button type="button" class="btn block" data-action="start-plan" data-plan="${esc(plan.id)}" style="margin-top:12px">Log this workout</button>
         </article>`;
   }
 
-  function renderLoggedExercise(ex, exIndex) {
-    let html = `<article class="card ex${ex.optional ? " optional" : ""}" id="ex-${exIndex}">`;
+  function minuteFor(plan, ex) {
+    if (!plan || !Array.isArray(plan.exercises)) return 0;
+    const planned = plan.exercises.find((item) => item.name === ex.name);
+    return planned && planned.minute ? planned.minute : 0;
+  }
+
+  function renderLoggedExercise(ex, exIndex, minute) {
+    const minuteAttr = minute ? ` data-minute="${minute}"` : "";
+    let html = `<article class="card ex${ex.optional ? " optional" : ""}"${minuteAttr} id="ex-${exIndex}">`;
     html += `<div class="ex-head"><h3>${esc(exerciseTitle(ex))}</h3>`;
     if (ex.optional) html += `<span class="badge">Optional</span>`;
     else if (ex.prescription) html += `<span class="rx">${esc(ex.prescription)}</span>`;
@@ -419,10 +667,12 @@
     html += `<p class="kicker">${esc(todayLabel())}</p>`;
     html += `<h1>Today</h1>`;
     if (state.active) {
+      const activePlan = M.planById(state.active.planId);
+      const pace = activePlan && activePlan.emom ? "EMOM" : "rest " + state.active.restDefault + "s";
       html += `<article class="card hero">
         <p class="kicker">In progress</p>
         <h2>${esc(state.active.name)}</h2>
-        <p class="meta">${esc(setsLabel(loggedCount(state.active)))} checked · rest ${esc(String(state.active.restDefault))}s</p>
+        <p class="meta">${esc(setsLabel(loggedCount(state.active)))} checked · ${esc(pace)}</p>
         <button type="button" class="btn primary block" data-action="tab" data-tab="workout">Resume workout</button>
       </article>`;
     }
@@ -433,6 +683,18 @@
       ${planPreview(next, 4)}
       <button type="button" class="btn primary block" data-action="start-plan" data-plan="${esc(next.id)}">Start ${esc(next.name)}</button>
     </article>`;
+    const standalone = M.PLANS.filter((plan) => plan.group === "standalone");
+    if (standalone.length) {
+      html += `<p class="section-label">Any day</p>`;
+      standalone.forEach((plan) => {
+        html += `<article class="card">
+          <h2>${esc(plan.name)}</h2>
+          <p class="meta">${esc(plan.summary)}</p>
+          ${circuitList(plan)}
+          <button type="button" class="btn block" data-action="start-plan" data-plan="${esc(plan.id)}" style="margin-top:12px">Start ${esc(plan.name)}</button>
+        </article>`;
+      });
+    }
     html += `<p class="section-label">Warm-ups</p><div class="stack">`;
     ["kb-warmup", "golf-range", "golf-mobility"].forEach((id) => {
       const plan = M.planById(id);
@@ -459,6 +721,10 @@
       M.PLANS.filter((plan) => plan.group === "days").forEach((plan) => {
         html += pickerButton(plan);
       });
+      html += `</div><p class="section-label">Any day</p><div class="stack">`;
+      M.PLANS.filter((plan) => plan.group === "standalone").forEach((plan) => {
+        html += pickerButton(plan);
+      });
       html += `</div><p class="section-label">Warm-ups</p><div class="stack">`;
       M.PLANS.filter((plan) => plan.group === "warmup" || plan.group === "golf").forEach((plan) => {
         html += pickerButton(plan);
@@ -470,8 +736,14 @@
     }
 
     const session = state.active;
+    const plan = M.planById(session.planId);
     let html = `<p class="kicker">Logging</p><h1>${esc(session.name)}</h1>`;
-    html += `<p class="meta">Rest default ${esc(String(session.restDefault))}s · <button type="button" class="linkish" data-action="open-timer">Open rest timer</button></p>`;
+    if (plan && plan.emom) {
+      html += emomMarkup(plan);
+      html += `<p class="meta">Check a round after those reps. The minute clock above is the timer for this workout.</p>`;
+    } else {
+      html += `<p class="meta">Rest default ${esc(String(session.restDefault))}s · <button type="button" class="linkish" data-action="open-timer">Open rest timer</button></p>`;
+    }
     exerciseGroups(session.exercises).forEach((group) => {
       if (group.block) {
         const rest = group.items[0].ex.restSeconds;
@@ -479,12 +751,12 @@
         html += `<section class="block" id="block-${esc(group.block)}">`;
         html += `<p class="block-label">${esc(step)} · ${esc(group.label)}${rest ? " · rest " + rest + "s" : ""}</p>`;
         group.items.forEach((item) => {
-          html += renderLoggedExercise(item.ex, item.index);
+          html += renderLoggedExercise(item.ex, item.index, minuteFor(plan, item.ex));
         });
         html += `</section>`;
       } else {
         group.items.forEach((item) => {
-          html += renderLoggedExercise(item.ex, item.index);
+          html += renderLoggedExercise(item.ex, item.index, minuteFor(plan, item.ex));
         });
       }
     });
@@ -557,13 +829,16 @@
   function renderPlans() {
     const groups = [
       ["days", "Training days"],
+      ["standalone", "Any day"],
       ["warmup", "Kettlebell warm-up"],
       ["golf", "Golf warm-ups"],
     ];
     let html = `<h1>Plans</h1><p class="lede">Read-only. Logging a plan does not change it.</p>`;
     groups.forEach(([group, title]) => {
+      const plans = M.PLANS.filter((plan) => plan.group === group);
+      if (!plans.length) return;
       html += `<p class="section-label">${esc(title)}</p>`;
-      M.PLANS.filter((plan) => plan.group === group).forEach((plan) => {
+      plans.forEach((plan) => {
         html += planCard(plan);
       });
     });
@@ -585,7 +860,17 @@
   }
 
   function banner() {
-    return `<p class="banner">Saved data in this browser could not be read. Saving is paused so it is not overwritten. Import a backup to continue.</p>`;
+    if (recovery) {
+      return `<div class="banner" role="status">
+        <p>Saved data in this browser could not be read. A copy was kept aside, and saving is paused so it is not overwritten.</p>
+        <div class="btn-row">
+          <button type="button" class="btn" data-action="download-corrupt">Download raw data</button>
+          <button type="button" class="btn primary" data-action="start-fresh">Start fresh</button>
+        </div>
+      </div>`;
+    }
+    if (!persist) return `<p class="banner">Saving is unavailable on this device.</p>`;
+    return "";
   }
 
   function render() {
@@ -608,6 +893,10 @@
       main.scrollTop = 0;
       window.scrollTo(0, 0);
     }
+    syncHeaderTimer();
+    updateEmomDom();
+    updateBackupReminder();
+    updateCorruptButton();
   }
 
   function rememberWeight(ex, set) {
@@ -647,6 +936,8 @@
     const plan = M.planById(id);
     if (!plan) return;
     if (state.active && !window.confirm("Replace the workout in progress? It will not be saved.")) return;
+    state.active = null;
+    clearEmom();
     state.active = M.createSession(plan, {
       unit: state.settings.unit,
       lastWeights: state.settings.lastWeights,
@@ -667,6 +958,7 @@
     });
     state.history.unshift(session);
     state.active = null;
+    clearEmom();
     expandedId = session.id;
     save();
     tab = "progress";
@@ -678,23 +970,139 @@
     if (!state.active) return;
     if (!window.confirm("Discard this workout? It will not be saved.")) return;
     state.active = null;
+    clearEmom();
     save();
     render();
   }
 
-  function exportJson() {
-    const blob = new Blob(
-      [JSON.stringify({ version: 1, settings: state.settings, history: state.history, active: state.active }, null, 2)],
-      { type: "application/json" }
+  function exportPayload() {
+    return JSON.stringify(
+      { version: 1, settings: state.settings, history: state.history, active: state.active },
+      null,
+      2
     );
+  }
+
+  function deliverFile(filename, contents, mime) {
+    const file = typeof File === "function" ? new File([contents], filename, { type: mime }) : null;
+    if (file && typeof navigator.share === "function") {
+      const data = { files: [file], title: filename };
+      let canShare = true;
+      try {
+        if (typeof navigator.canShare === "function") canShare = navigator.canShare(data);
+      } catch (err) {
+        canShare = false;
+      }
+      if (canShare) {
+        return navigator.share(data).then(
+          () => "shared",
+          (err) => {
+            if (err && err.name === "AbortError") return "aborted";
+            return downloadFile(filename, contents, mime);
+          }
+        );
+      }
+    }
+    downloadFile(filename, contents, mime);
+    return Promise.resolve("downloaded");
+  }
+
+  function downloadFile(filename, contents, mime) {
+    const blob = new Blob([contents], { type: mime });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
-    link.download = "bellwork-" + new Date().toISOString().slice(0, 10) + ".json";
+    link.download = filename;
     document.body.appendChild(link);
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1500);
+  }
+
+  function rememberExport() {
+    try {
+      localStorage.setItem(M.EXPORT_STORAGE_KEY, String(Date.now()));
+    } catch (err) {
+      /* the file still downloaded; the reminder can show again */
+    }
+    updateBackupReminder();
+  }
+
+  function exportJson() {
+    const filename = "bellwork-" + new Date().toISOString().slice(0, 10) + ".json";
+    deliverFile(filename, exportPayload(), "application/json").then((result) => {
+      if (result !== "aborted") rememberExport();
+    });
+  }
+
+  function corruptRaw() {
+    if (corruptSnapshot) return corruptSnapshot;
+    try {
+      return localStorage.getItem(M.CORRUPT_STORAGE_KEY);
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function downloadCorrupt() {
+    const raw = corruptRaw();
+    if (!raw) {
+      toast("No unreadable data saved");
+      return;
+    }
+    deliverFile("bellwork-raw.txt", raw, "text/plain");
+  }
+
+  function startFresh() {
+    if (!recovery && !corruptRaw()) return;
+    if (!window.confirm("Start fresh? New workouts will save again. The unreadable copy stays on this device so you can still download it.")) return;
+    recovery = false;
+    persist = true;
+    state = M.emptyState();
+    expandedId = null;
+    clearEmom();
+    save();
+    setDuration(restSeconds());
+    closeSheets();
+    render();
+    toast("Started fresh");
+  }
+
+  function updateBackupReminder() {
+    const el = document.getElementById("backup-reminder");
+    if (!el) return;
+    let exportedAt = null;
+    try {
+      exportedAt = localStorage.getItem(M.EXPORT_STORAGE_KEY);
+    } catch (err) {
+      exportedAt = null;
+    }
+    const hasWorkouts = !!(state.active || (state.history && state.history.length));
+    const text = M.backupReminder(exportedAt, Date.now(), hasWorkouts);
+    el.hidden = !text;
+    el.textContent = text;
+  }
+
+  function updateCorruptButton() {
+    const button = document.getElementById("download-corrupt");
+    if (!button) return;
+    button.hidden = !corruptRaw();
+  }
+
+  function requestDurableStorage() {
+    try {
+      if (navigator.storage && typeof navigator.storage.persist === "function") {
+        navigator.storage.persist().catch(() => {});
+      }
+    } catch (err) {
+      /* persistence is a hint, not required to log a workout */
+    }
+  }
+
+  function onForeground() {
+    resumeAudio();
+    syncEmom();
+    syncWakeLock();
   }
 
   function importJson(file) {
@@ -705,8 +1113,10 @@
         if (!clean) throw new Error("That file is not a Bellwork backup.");
         if (!window.confirm("Replace workouts on this device with the imported file?")) return;
         state = clean;
+        recovery = false;
         persist = true;
         expandedId = null;
+        clearEmom();
         if (!timer.running) setDuration(restSeconds());
         save();
         closeSheets();
@@ -759,6 +1169,38 @@
       render();
       const next = main.querySelector(".block, .ex:not(.optional)");
       if (next && next.scrollIntoView) next.scrollIntoView({ block: "start" });
+      return;
+    }
+    if (action === "emom-toggle") {
+      const plan = activeEmomPlan();
+      if (!plan) return;
+      primeAudio();
+      const now = Date.now();
+      const pos = M.emomPosition(M.emomElapsedSeconds(emom, now), plan);
+      const next = emom.running ? M.emomPause(emom, now) : pos.done ? M.emomRestart(emom, now) : M.emomStart(emom, now, false);
+      setEmom(next);
+      syncEmom();
+      persistEmom();
+      syncWakeLock();
+      return;
+    }
+    if (action === "emom-reset") {
+      const elapsed = emomElapsed();
+      if ((emom.running || elapsed > 0) && !window.confirm("Reset the EMOM clock? The 30-minute count goes back to the start.")) return;
+      clearEmom();
+      updateEmomDom();
+      return;
+    }
+    if (action === "download-corrupt") {
+      downloadCorrupt();
+      return;
+    }
+    if (action === "start-fresh") {
+      startFresh();
+      return;
+    }
+    if (action === "reload-app") {
+      window.location.reload();
       return;
     }
     if (action === "finish") {
@@ -814,6 +1256,9 @@
       save();
       render();
       return;
+    }
+    if (action === "timer-toggle" || action === "timer-preset" || action === "timer-adjust" || action === "timer-reset") {
+      if (activeEmomPlan()) return;
     }
     if (action === "timer-toggle") {
       primeAudio();
@@ -875,7 +1320,10 @@
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape") closeSheets();
   });
-  document.addEventListener("pointerdown", primeAudio);
+  document.addEventListener("pointerdown", () => {
+    primeAudio();
+    requestDurableStorage();
+  });
   document.addEventListener("focusin", (event) => {
     const el = event.target;
     if (!el || !el.matches || !el.matches("input, textarea")) return;
@@ -883,19 +1331,83 @@
     setTimeout(() => revealField(el), 350);
   });
   window.addEventListener("storage", (event) => {
-    if (event.key !== M.STORAGE_KEY) return;
+    if (event.key === M.EMOM_STORAGE_KEY) {
+      let saved = null;
+      if (event.newValue) {
+        try {
+          saved = JSON.parse(event.newValue);
+        } catch (err) {
+          return;
+        }
+      }
+      const activeSessionId = emomSessionId();
+      const plan = M.emomOnStorage({
+        key: event.key,
+        saved: saved,
+        activeSessionId: activeSessionId,
+        nextSessionId: activeSessionId,
+      });
+      if (plan.ignore) return;
+      setEmom(plan.clock || M.emomReset());
+      syncWakeLock();
+      updateEmomDom();
+      return;
+    }
+    if (event.key !== M.STORAGE_KEY && event.key != null) return;
+    const prevId = state.active ? state.active.id : null;
     state = load();
+    const nextId = state.active ? state.active.id : null;
+    const plan = M.emomOnStorage({
+      key: event.key,
+      activeSessionId: prevId,
+      nextSessionId: nextId,
+    });
+    if (!plan.keepClock) {
+      restoreEmom();
+      syncWakeLock();
+    }
     render();
   });
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") {
+      persistEmom();
+      syncWakeLock();
+      return;
+    }
+    onForeground();
+  });
+  window.addEventListener("pageshow", onForeground);
+  window.addEventListener("pagehide", persistEmom);
 
   const initial = location.hash.replace("#", "");
   if (TABS.includes(initial)) tab = initial;
   state = load();
+  restoreEmom();
   setDuration(restSeconds());
   render();
+  syncEmom();
+  syncWakeLock();
+  requestDurableStorage();
   setInterval(tick, 250);
 
   if ("serviceWorker" in navigator) {
+    let sawController = !!navigator.serviceWorker.controller;
+    let reloading = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (!sawController) {
+        sawController = true;
+        return;
+      }
+      if (state.active) {
+        const banner = document.getElementById("update-banner");
+        if (banner) banner.hidden = false;
+        return;
+      }
+      if (reloading) return;
+      reloading = true;
+      window.location.reload();
+    });
     navigator.serviceWorker.register("./sw.js").catch(() => {});
   }
 
