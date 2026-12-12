@@ -277,3 +277,207 @@ test("import keeps a real export and rejects other JSON", () => {
   assert.equal(model.sanitizeState({ version: 2 }), null);
   assert.equal(model.sanitizeState({ version: 1, history: [{ name: "" }] }).history.length, 0);
 });
+
+test("version migrations run before v1 validation and unknown versions stay rejected", () => {
+  assert.equal(model.applyMigrations({ version: 1, settings: { unit: "lb" } }).version, 1);
+  assert.equal(model.applyMigrations({ version: 2 }), null);
+  assert.equal(model.sanitizeState({ version: "1" }), null);
+
+  const migrated = model.sanitizeState(
+    { version: 2, settings: { unit: "kg", lastWeights: {} }, history: [], active: null },
+    {
+      2: (data) => ({
+        version: 1,
+        settings: data.settings,
+        history: data.history,
+        active: data.active,
+      }),
+    }
+  );
+  assert.equal(migrated.version, 1);
+  assert.equal(migrated.settings.unit, "kg");
+  assert.equal(model.sanitizeState({ version: 3 }, { 3: () => ({ version: 3 }) }), null);
+});
+
+test("backup reminder stays quiet until workouts need an export", () => {
+  const now = Date.UTC(2026, 11, 12);
+  assert.equal(model.backupReminder(null, now, false), "");
+  assert.match(model.backupReminder(null, now, true), /No backup yet/);
+  assert.equal(model.backupReminder(String(now - 2 * 86400000), now, true), "");
+  assert.match(model.backupReminder(String(now - model.BACKUP_STALE_MS), now, true), /14 days ago/);
+  assert.equal(model.EXPORT_STORAGE_KEY, "bellwork.exportedAt");
+  assert.equal(model.CORRUPT_STORAGE_KEY, "bellwork.v1.corrupt");
+  assert.equal(model.EMOM_STORAGE_KEY, "bellwork.emom");
+});
+
+test("emom clock starts, pauses, resumes, restarts, and resets", () => {
+  const t0 = 1_700_000_000_000;
+  let clock = model.emomStart(null, t0, false);
+  assert.equal(clock.running, true);
+  assert.equal(clock.startedAt, t0);
+  assert.equal(clock.banked, 0);
+  assert.equal(clock.armed, false);
+  assert.equal(model.emomStart(clock, t0 + 5000, false).startedAt, t0);
+
+  clock = model.emomPause(clock, t0 + 12500);
+  assert.equal(clock.running, false);
+  assert.equal(clock.startedAt, 0);
+  assert.equal(clock.armed, false);
+  assert.equal(clock.banked, 12.5);
+  assert.equal(model.emomPause(clock, t0 + 20000).banked, 12.5);
+
+  clock = model.emomResume(clock, t0 + 20000);
+  assert.equal(clock.running, true);
+  assert.equal(clock.banked, 12.5);
+  assert.equal(model.emomElapsedSeconds(clock, t0 + 20000), 12.5);
+  assert.equal(model.emomElapsedSeconds(clock, t0 + 23000), 15.5);
+
+  clock = model.emomRestart(clock, t0 + 30000);
+  assert.equal(clock.running, true);
+  assert.equal(clock.banked, 0);
+  assert.equal(clock.mark, "");
+  assert.equal(clock.startedAt, t0 + 30000);
+
+  assert.deepEqual(model.emomReset(), {
+    running: false,
+    banked: 0,
+    startedAt: 0,
+    mark: "",
+    armed: false,
+  });
+});
+
+test("emom reload restores running wall time and a paused clock", () => {
+  const plan = model.planById("full-body-30");
+  const t0 = 1_700_000_000_000;
+  let clock = model.emomStart(null, t0, false);
+  clock = model.emomSync(clock, model.emomPosition(0, plan)).clock;
+  const saved = model.serializeEmomClock(clock, "sess-a");
+
+  const restored = model.emomRestore(saved, "sess-a");
+  assert.equal(restored.running, true);
+  assert.equal(restored.startedAt, t0);
+  assert.equal(restored.armed, true);
+  const elapsed = model.emomElapsedSeconds(restored, t0 + 125000);
+  assert.ok(Math.abs(elapsed - 125) < 0.001);
+  const pos = model.emomPosition(elapsed, plan);
+  assert.equal(pos.minute, 3);
+  assert.equal(pos.round, 1);
+  assert.equal(pos.name, "Goblet squats");
+
+  const paused = model.emomPause(model.emomStart(null, t0, false), t0 + 40000);
+  const pausedSaved = model.serializeEmomClock(paused, "sess-a");
+  const pausedAgain = model.emomRestore(pausedSaved, "sess-a");
+  assert.equal(pausedAgain.running, false);
+  assert.equal(pausedAgain.banked, 40);
+  assert.equal(model.emomElapsedSeconds(pausedAgain, t0 + 90000), 40);
+
+  assert.equal(model.emomRestore(saved, "sess-b").running, false);
+  assert.equal(model.emomRestore(saved, "sess-b").banked, 0);
+  assert.equal(model.emomRestore(null, "sess-a").banked, 0);
+});
+
+test("emom chime arms on the current minute and skips a stale boundary", () => {
+  const plan = model.planById("full-body-30");
+  let clock = model.emomStart(null, 1_000, false);
+  let sync = model.emomSync(clock, model.emomPosition(0, plan));
+  assert.equal(sync.chime, false);
+  assert.equal(sync.notice, null);
+  assert.equal(sync.clock.armed, true);
+  assert.equal(sync.clock.mark, "1:1");
+  clock = sync.clock;
+
+  sync = model.emomSync(clock, model.emomPosition(59, plan));
+  assert.equal(sync.chime, false);
+  clock = sync.clock;
+
+  sync = model.emomSync(clock, model.emomPosition(60, plan));
+  assert.equal(sync.chime, true);
+  assert.equal(sync.notice.kind, "station");
+  assert.match(sync.notice.text, /Two-hand swings/);
+  clock = sync.clock;
+
+  sync = model.emomSync(clock, model.emomPosition(4 * 60, plan));
+  assert.equal(sync.chime, false);
+  assert.equal(sync.notice.kind, "skipped");
+  assert.equal(sync.notice.minutes, 3);
+  assert.match(sync.notice.text, /Skipped 3 minutes/);
+  clock = sync.clock;
+  assert.equal(clock.mark, "1:5");
+
+  const nearEnd = model.emomSync(clock, model.emomPosition(29 * 60 + 59, plan)).clock;
+  sync = model.emomSync(nearEnd, model.emomPosition(30 * 60, plan));
+  assert.equal(sync.chime, true);
+  assert.equal(sync.notice.kind, "done");
+  assert.equal(sync.clock.running, false);
+  assert.equal(sync.clock.armed, false);
+  assert.equal(sync.clock.banked, 1800);
+
+  const paused = model.emomPause(model.emomStart(null, 5_000, false), 8_000);
+  sync = model.emomSync(paused, model.emomPosition(60, plan));
+  assert.equal(sync.chime, false);
+  assert.equal(sync.clock.running, false);
+});
+
+test("storage events keep the clock unless the session or its own record changed", () => {
+  const running = {
+    sessionId: "sess-a",
+    running: true,
+    banked: 0,
+    startedAt: 50_000,
+    mark: "1:2",
+    armed: true,
+  };
+
+  const sameWorkout = model.emomOnStorage({
+    key: model.STORAGE_KEY,
+    activeSessionId: "sess-a",
+    nextSessionId: "sess-a",
+  });
+  assert.equal(sameWorkout.reloadWorkout, true);
+  assert.equal(sameWorkout.keepClock, true);
+
+  const replaced = model.emomOnStorage({
+    key: model.STORAGE_KEY,
+    activeSessionId: "sess-a",
+    nextSessionId: "sess-b",
+  });
+  assert.equal(replaced.keepClock, false);
+
+  const unrelated = model.emomOnStorage({
+    key: model.EMOM_STORAGE_KEY,
+    saved: { ...running, sessionId: "sess-b" },
+    activeSessionId: "sess-a",
+    nextSessionId: "sess-a",
+  });
+  assert.equal(unrelated.ignore, true);
+  assert.equal(unrelated.clock, null);
+
+  const adopted = model.emomOnStorage({
+    key: model.EMOM_STORAGE_KEY,
+    saved: running,
+    activeSessionId: "sess-a",
+    nextSessionId: "sess-a",
+  });
+  assert.equal(adopted.ignore, false);
+  assert.equal(adopted.clock.running, true);
+  assert.equal(adopted.clock.mark, "1:2");
+
+  const cleared = model.emomOnStorage({
+    key: model.EMOM_STORAGE_KEY,
+    saved: null,
+    activeSessionId: "sess-a",
+    nextSessionId: "sess-a",
+  });
+  assert.equal(cleared.ignore, false);
+  assert.equal(cleared.clock.running, false);
+  assert.equal(cleared.clock.banked, 0);
+
+  const otherKey = model.emomOnStorage({
+    key: model.EXPORT_STORAGE_KEY,
+    activeSessionId: "sess-a",
+    nextSessionId: "sess-a",
+  });
+  assert.equal(otherKey.ignore, true);
+  assert.equal(otherKey.keepClock, true);
+});

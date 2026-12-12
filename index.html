@@ -38,6 +38,11 @@
       </div>
     </header>
 
+    <div id="update-banner" class="update-banner" hidden>
+      <span>Update ready</span>
+      <button type="button" class="btn" data-action="reload-app">Reload</button>
+    </div>
+
     <main id="main"></main>
 
     <nav class="tabs" aria-label="Sections">
@@ -91,8 +96,10 @@
       <div class="stack">
         <button type="button" class="btn block" data-action="export">Export JSON</button>
         <button type="button" class="btn block" data-action="import">Import JSON</button>
+        <button type="button" class="btn block" id="download-corrupt" data-action="download-corrupt" hidden>Download raw data</button>
         <input id="import-file" type="file" accept="application/json,.json" hidden />
       </div>
+      <p id="backup-reminder" class="fine backup-reminder" hidden></p>
       <p class="fine">Everything lives in this browser under <code>bellwork.v1</code>. Nothing is uploaded.</p>
       <button type="button" class="btn block ghost" data-action="close-settings">Close</button>
     </div>

@@ -451,18 +451,18 @@ h3 { font-size: 1rem; }
 
 .set {
   display: grid;
-  grid-template-columns: 32px 28px minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: 44px 28px minmax(0, 1fr) minmax(0, 1fr);
   gap: 8px;
   align-items: end;
   margin-bottom: 8px;
 }
 
 .set.no-weight {
-  grid-template-columns: 32px 28px minmax(0, 1fr);
+  grid-template-columns: 44px 28px minmax(0, 1fr);
 }
 
 .check {
-  width: 32px;
+  width: 44px;
   height: 44px;
   border-radius: 10px;
   color: transparent;
@@ -554,6 +554,27 @@ textarea { min-height: 72px; resize: vertical; }
   border-radius: 12px;
   padding: 10px 12px;
   margin-bottom: 12px;
+}
+
+.banner p { margin: 0; }
+
+.banner .btn-row { margin-top: 10px; }
+
+.backup-reminder { color: var(--text); }
+
+.update-banner[hidden] { display: none; }
+
+.update-banner {
+  position: sticky;
+  top: var(--header-h);
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 14px;
+  background: #3a2a18;
+  border-bottom: 1px solid #6a3d22;
 }
 
 .overlay[hidden] { display: none; }
@@ -680,7 +701,7 @@ code {
   min-height: 44px;
 }
 
-.check-row .check { height: 32px; }
+.check-row .check { width: 44px; height: 44px; }
 
 .empty {
   color: var(--muted);
