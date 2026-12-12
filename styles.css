@@ -345,6 +345,67 @@ h3 { font-size: 1rem; }
   margin-top: 12px;
 }
 
+.ex-now {
+  border-color: var(--accent);
+}
+
+.clock-card {
+  border-color: #6a3d22;
+  margin-top: 12px;
+}
+
+.clock-card .kicker,
+.clock-card h2,
+.session-readout {
+  text-align: center;
+}
+
+.session-readout {
+  font-size: 3.4rem;
+  font-weight: 650;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.05;
+  margin: 2px 0 8px;
+}
+
+.clock-actions {
+  margin-top: 12px;
+}
+
+.minute-strip {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+
+.minute-strip li {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  padding: 5px 8px;
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 0.92rem;
+}
+
+.minute-strip li.on {
+  background: rgba(242, 107, 29, 0.16);
+  color: var(--text);
+}
+
+.min-num {
+  width: 1.25rem;
+  flex: none;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: var(--accent);
+}
+
+.daily-card .meta {
+  margin-bottom: 0;
+}
+
 .ex.is-current {
   border-color: #6a3d22;
 }

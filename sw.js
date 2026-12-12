@@ -1,7 +1,7 @@
 /* App-shell cache. Paths are relative so the worker stays inside /bellwork/ on GitHub Pages.
    Each version is installed as one set. Fetches only read that set, so a new
    index.html cannot be paired with a stale app.js from an older cache. */
-const CACHE = "bellwork-shell-v6";
+const CACHE = "bellwork-shell-v7";
 const ASSETS = [
   "./",
   "./index.html",

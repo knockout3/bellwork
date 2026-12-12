@@ -493,5 +493,5 @@ test("the screen can group supersets and skip the warm-up", () => {
   assert.match(css, /\.ex\.optional/);
   assert.match(css, /\.set\.warmup/);
   assert.match(css, /\.phase-row/);
-  assert.match(read("sw.js"), /bellwork-shell-v6/);
+  assert.match(read("sw.js"), /bellwork-shell-v7/);
 });

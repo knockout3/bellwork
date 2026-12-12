@@ -364,9 +364,125 @@
         { name: "Mobility A", prescription: "10 min", tracking: "minutes", target: 10, weighted: false },
       ],
     },
+    {
+      id: "db-mon",
+      group: "daily",
+      weekday: 1,
+      format: "emom",
+      durationSeconds: 300,
+      name: "Mon — Push & Core",
+      rounds: 1,
+      restLabel: "EMOM",
+      restDefault: 75,
+      summary: "5-min EMOM",
+      exercises: [
+        { name: "DB floor press", prescription: "10", tracking: "reps", target: 10 },
+        { name: "DB dead-bug press", prescription: "8/side", tracking: "reps-side", target: 8 },
+      ],
+    },
+    {
+      id: "db-tue",
+      group: "daily",
+      weekday: 2,
+      format: "emom",
+      durationSeconds: 300,
+      name: "Tue — Hips & Glutes",
+      rounds: 1,
+      restLabel: "EMOM",
+      restDefault: 75,
+      summary: "5-min EMOM",
+      exercises: [
+        { name: "DB goblet squat", prescription: "10", tracking: "reps", target: 10 },
+        { name: "DB Romanian deadlift", prescription: "10", tracking: "reps", target: 10 },
+      ],
+    },
+    {
+      id: "db-wed",
+      group: "daily",
+      weekday: 3,
+      format: "emom",
+      durationSeconds: 300,
+      name: "Wed — Pull & Posture",
+      rounds: 1,
+      restLabel: "EMOM",
+      restDefault: 75,
+      summary: "5-min EMOM",
+      exercises: [
+        { name: "DB row", prescription: "8/side", tracking: "reps-side", target: 8 },
+        { name: "DB bent-over rear-delt fly", prescription: "12", tracking: "reps", target: 12 },
+      ],
+    },
+    {
+      id: "db-thu",
+      group: "daily",
+      weekday: 4,
+      format: "emom",
+      durationSeconds: 300,
+      name: "Thu — Golf Core & Grip",
+      rounds: 1,
+      restLabel: "EMOM",
+      restDefault: 75,
+      summary: "5-min EMOM",
+      exercises: [
+        { name: "DB woodchop", prescription: "8/side", tracking: "reps-side", target: 8 },
+        { name: "DB suitcase march", prescription: "30s/side", tracking: "seconds-side", target: 30 },
+      ],
+    },
+    {
+      id: "db-fri",
+      group: "daily",
+      weekday: 5,
+      format: "emom",
+      durationSeconds: 300,
+      name: "Fri — Full-Body Burner",
+      rounds: 1,
+      restLabel: "EMOM",
+      restDefault: 75,
+      summary: "5-min EMOM",
+      exercises: [
+        { name: "DB goblet thruster", prescription: "8", tracking: "reps", target: 8 },
+        { name: "DB alternating snatch or swing", prescription: "10", tracking: "reps", target: 10 },
+      ],
+    },
+    {
+      id: "db-sat",
+      group: "daily",
+      weekday: 6,
+      format: "emom",
+      durationSeconds: 300,
+      name: "Sat — Arms & Forearms",
+      rounds: 1,
+      restLabel: "EMOM",
+      restDefault: 75,
+      summary: "5-min EMOM",
+      exercises: [
+        { name: "DB hammer curl", prescription: "12", tracking: "reps", target: 12 },
+        { name: "DB overhead triceps extension", prescription: "12", tracking: "reps", target: 12 },
+      ],
+    },
+    {
+      id: "db-sun",
+      group: "daily",
+      weekday: 0,
+      format: "flow",
+      durationSeconds: 300,
+      name: "Sun — Mobility Reset",
+      rounds: 1,
+      restLabel: "flow",
+      restDefault: 75,
+      summary: "5-min flow",
+      exercises: [
+        { name: "DB goblet squat hold", prescription: "light hold", tracking: "seconds", note: "Light dumbbell" },
+        { name: "DB windmill", prescription: "6/side", tracking: "reps-side", target: 6 },
+        { name: "DB thoracic rotation", prescription: "6/side", tracking: "reps-side", target: 6 },
+      ],
+    },
   ].concat(ffgPlans());
 
-  const TRACKING = { reps: 1, "reps-side": 1, "seconds-side": 1, minutes: 1, check: 1 };
+  const DAILY_MS = 5 * 60 * 1000;
+  const EMOM_SEGMENT_MS = 60 * 1000;
+
+  const TRACKING = { reps: 1, "reps-side": 1, "seconds-side": 1, seconds: 1, minutes: 1, check: 1 };
 
   function planById(id) {
     return PLANS.find((plan) => plan.id === id) || null;
@@ -396,7 +512,7 @@
     return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
   }
 
-  /* history is newest first. Warm-ups and Fit For Golf do not advance the strength rotation. */
+  /* history is newest first. Warm-ups, the 30-minute EMOM, Fit For Golf, and the 5-minute daily dumbbell do not advance the strength rotation. */
   function nextStrengthPlanId(history) {
     const order = ["day1", "day2", "day3"];
     const list = Array.isArray(history) ? history : [];
@@ -410,7 +526,134 @@
 
   function showsWeight(ex) {
     if (!ex || ex.weighted === false) return false;
-    return ex.tracking === "reps" || ex.tracking === "reps-side" || ex.tracking === "seconds-side";
+    return (
+      ex.tracking === "reps" ||
+      ex.tracking === "reps-side" ||
+      ex.tracking === "seconds-side" ||
+      ex.tracking === "seconds"
+    );
+  }
+
+  /* Today's 5-minute dumbbell. weekday matches Date#getDay (0 Sunday). */
+  function dailyPlanForDate(date) {
+    const d = date instanceof Date && !Number.isNaN(date.getTime()) ? date : new Date();
+    const weekday = d.getDay();
+    return PLANS.find((plan) => plan.group === "daily" && plan.weekday === weekday) || null;
+  }
+
+  function blankClock(plan) {
+    if (!plan || (plan.format !== "emom" && plan.format !== "flow")) return null;
+    const totalMs = (plan.durationSeconds > 0 ? plan.durationSeconds : 300) * 1000;
+    return {
+      mode: plan.format,
+      totalMs: totalMs,
+      segmentMs: plan.format === "emom" ? EMOM_SEGMENT_MS : totalMs,
+      running: false,
+      endsAt: null,
+      remainingMs: totalMs,
+    };
+  }
+
+  /* 5-minute alternating EMOM. Minute 1 is exercise 0, minute 2 is exercise 1, then it repeats.
+     elapsedMs is wall-clock time into the 5 minutes, not a tick count. */
+  function emomCue(elapsedMs, exerciseCount) {
+    const total = DAILY_MS;
+    const segment = EMOM_SEGMENT_MS;
+    const minutes = total / segment;
+    let elapsed = Number(elapsedMs);
+    if (!Number.isFinite(elapsed) || elapsed < 0) elapsed = 0;
+    if (elapsed > total) elapsed = total;
+    const done = elapsed >= total;
+    const minuteIndex = done ? minutes - 1 : Math.floor(elapsed / segment);
+    const count = exerciseCount >= 1 ? Math.floor(exerciseCount) : 2;
+    const into = elapsed - minuteIndex * segment;
+    return {
+      minute: minuteIndex + 1,
+      exerciseIndex: minuteIndex % count,
+      segmentRemainingMs: done ? 0 : segment - into,
+      elapsedMs: elapsed,
+      remainingMs: total - elapsed,
+      done: done,
+    };
+  }
+
+  function flowCue(elapsedMs) {
+    let elapsed = Number(elapsedMs);
+    if (!Number.isFinite(elapsed) || elapsed < 0) elapsed = 0;
+    if (elapsed > DAILY_MS) elapsed = DAILY_MS;
+    return {
+      mode: "flow",
+      elapsedMs: elapsed,
+      remainingMs: DAILY_MS - elapsed,
+      done: elapsed >= DAILY_MS,
+    };
+  }
+
+  /* Running clocks read endsAt - now so the display does not depend on tick spacing. */
+  function clockSnapshot(clock, nowMs, exerciseCount) {
+    if (!clock || (clock.mode !== "emom" && clock.mode !== "flow")) return null;
+    const total = Number.isFinite(Number(clock.totalMs)) && Number(clock.totalMs) > 0 ? Number(clock.totalMs) : DAILY_MS;
+    let remaining = Number(clock.remainingMs);
+    if (!Number.isFinite(remaining)) remaining = total;
+    if (clock.running && Number.isFinite(Number(clock.endsAt))) {
+      remaining = Number(clock.endsAt) - Number(nowMs);
+    }
+    if (remaining < 0) remaining = 0;
+    if (remaining > total) remaining = total;
+    const elapsed = total - remaining;
+    if (clock.mode === "flow") {
+      const cue = flowCue(elapsed);
+      return {
+        mode: "flow",
+        elapsedMs: cue.elapsedMs,
+        remainingMs: cue.remainingMs,
+        done: cue.done,
+        minute: 1,
+        exerciseIndex: 0,
+        segmentRemainingMs: cue.remainingMs,
+      };
+    }
+    const cue = emomCue(elapsed, exerciseCount);
+    return {
+      mode: "emom",
+      elapsedMs: cue.elapsedMs,
+      remainingMs: cue.remainingMs,
+      done: cue.done,
+      minute: cue.minute,
+      exerciseIndex: cue.exerciseIndex,
+      segmentRemainingMs: cue.segmentRemainingMs,
+    };
+  }
+
+  function clockReadout(snap) {
+    if (!snap) return formatClock(0);
+    const ms = snap.mode === "flow" ? snap.remainingMs : snap.segmentRemainingMs;
+    const seconds = !(ms > 0) ? 0 : Math.ceil(ms / 1000);
+    return formatClock(seconds);
+  }
+
+  function sanitizeClock(clock) {
+    if (!clock || typeof clock !== "object") return null;
+    if (clock.mode !== "emom" && clock.mode !== "flow") return null;
+    const totalMs = DAILY_MS;
+    let remainingMs = Math.round(Number(clock.remainingMs));
+    if (!Number.isFinite(remainingMs)) remainingMs = totalMs;
+    remainingMs = Math.max(0, Math.min(totalMs, remainingMs));
+    let running = Boolean(clock.running) && remainingMs > 0;
+    let endsAt = null;
+    if (running) {
+      const n = Number(clock.endsAt);
+      if (Number.isFinite(n)) endsAt = Math.round(n);
+      else running = false;
+    }
+    return {
+      mode: clock.mode,
+      totalMs: totalMs,
+      segmentMs: clock.mode === "emom" ? EMOM_SEGMENT_MS : totalMs,
+      running: running,
+      endsAt: endsAt,
+      remainingMs: remainingMs,
+    };
   }
 
   function blankSet(ex, unit, seeded, spec) {
@@ -475,7 +718,7 @@
     const unit = options.unit === "kg" ? "kg" : "lb";
     const lastWeights = options.lastWeights || {};
     const rounds = plan.rounds || 1;
-    return {
+    const session = {
       id: options.id || uid(),
       planId: plan.id,
       name: plan.name,
@@ -485,6 +728,9 @@
       restDefault: plan.restDefault,
       exercises: plan.exercises.map((ex) => sessionExercise(ex, unit, lastWeights, rounds)),
     };
+    const clock = blankClock(plan);
+    if (clock) session.clock = clock;
+    return session;
   }
 
   function cloneSet(set, unit) {
@@ -552,7 +798,7 @@
     else if (typeof session.restDefault === "number" && session.restDefault >= 15 && session.restDefault <= 300) {
       restDefault = Math.round(session.restDefault);
     }
-    return {
+    const clean = {
       id: typeof session.id === "string" && session.id ? session.id.slice(0, 40) : uid(),
       planId: typeof session.planId === "string" ? session.planId.slice(0, 40) : "custom",
       name: session.name.trim().slice(0, 80),
@@ -562,6 +808,9 @@
       restDefault: restDefault,
       exercises: exercises,
     };
+    const clock = sanitizeClock(session.clock);
+    if (clock) clean.clock = clock;
+    return clean;
   }
 
   function sanitizeWeights(raw) {
@@ -626,6 +875,7 @@
   function trackingLabel(tracking) {
     if (tracking === "reps-side") return "reps/side";
     if (tracking === "seconds-side") return "sec/side";
+    if (tracking === "seconds") return "sec";
     if (tracking === "minutes") return "min";
     if (tracking === "check") return "";
     return "reps";
@@ -895,6 +1145,11 @@
     convertWeight: convertWeight,
     uid: uid,
     nextStrengthPlanId: nextStrengthPlanId,
+    dailyPlanForDate: dailyPlanForDate,
+    emomCue: emomCue,
+    flowCue: flowCue,
+    clockSnapshot: clockSnapshot,
+    clockReadout: clockReadout,
     createSession: createSession,
     cloneSet: cloneSet,
     sanitizeState: sanitizeState,

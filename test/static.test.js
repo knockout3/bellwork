@@ -55,7 +55,9 @@ test("pages assets use relative paths and standalone display", () => {
   assert.doesNotMatch(app, /visualViewport/);
   assert.doesNotMatch(app, /style\.height/);
   assert.match(app, /class="workout-foot"/);
-  assert.match(sw, /bellwork-shell-v6/);
+  assert.match(sw, /bellwork-shell-v7/);
+  assert.match(app, /navigator\.wakeLock/);
+  assert.match(app, /5-Min Daily DB/);
   assert.match(sw, /skipWaiting\(\)/);
   assert.match(sw, /clients\.claim\(\)/);
   assert.doesNotMatch(sw, /cache\.put/);
