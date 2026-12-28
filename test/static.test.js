@@ -55,7 +55,7 @@ test("pages assets use relative paths and standalone display", () => {
   assert.doesNotMatch(app, /visualViewport/);
   assert.doesNotMatch(app, /style\.height/);
   assert.match(app, /class="workout-foot"/);
-  assert.match(sw, /bellwork-shell-v7/);
+  assert.match(sw, /bellwork-shell-v8/);
   assert.match(app, /navigator\.wakeLock/);
   assert.match(app, /5-Min Daily DB/);
   assert.match(sw, /skipWaiting\(\)/);
@@ -69,6 +69,18 @@ test("pages assets use relative paths and standalone display", () => {
   assert.match(check[0], /height:\s*44px/);
   assert.match(css, /\.check-row \.check\s*\{[^}]*height:\s*44px/);
   assert.match(css, /grid-template-columns:\s*44px 28px/);
+  const formBtn = css.match(/\.form-btn\s*\{[^}]*\}/);
+  assert.ok(formBtn, "form button rule exists");
+  assert.match(formBtn[0], /min-width:\s*44px/);
+  assert.match(formBtn[0], /min-height:\s*44px/);
+  assert.match(css, /\.form-demo\s*\{[^}]*min-height:\s*44px/);
+  assert.match(app, /progress-chart/);
+  assert.match(app, /Max Weight/);
+  assert.match(app, /Total Volume/);
+  assert.match(app, /toggle-form/);
+  assert.match(app, /youtube\.com\/results\?search_query=|demoUrl/);
+  assert.doesNotMatch(html, /cdn\.|chart\.js|googleapis/);
+  assert.doesNotMatch(app, /cdn\.|chart\.js|googleapis/);
 
   const workflow = read(".github/workflows/test.yml");
   assert.match(workflow, /node --test/);

@@ -1131,6 +1131,667 @@
     };
   }
 
+  /* Form notes keyed by movement name so shared exercises reuse one guide. */
+  const GUIDES = {
+    "Goblet squats": [
+      "Hold the bell at chest height with elbows tucked close to the ribs.",
+      "Sit between the heels, knees tracking over the toes, chest tall.",
+      "Drive through the whole foot to stand; do not let the knees cave in.",
+    ],
+    "Two-hand swings": [
+      "Hinge at the hips and hike the bell back, then snap the hips forward.",
+      "Keep the arms long; the bell floats to about chest height from hip drive.",
+      "Stand tall at the top with glutes squeezed and ribs down.",
+    ],
+    "Reverse lunges": [
+      "Step back far enough that both knees can bend to about 90 degrees.",
+      "Keep the front heel planted and the torso stacked over the hips.",
+      "Push through the front foot to return; finish all reps on one side first.",
+    ],
+    "Floor press": [
+      "Lie on your back, upper arms about 45 degrees from the torso.",
+      "Lower until the triceps touch the floor, then press without bouncing.",
+      "Keep wrists stacked over elbows and ribs from flaring.",
+    ],
+    "Push-ups": [
+      "Hands under the shoulders, body in one line from head to heels.",
+      "Lower the chest between the hands with elbows about 45 degrees out.",
+      "Press the floor away and keep the hips from sagging or piking.",
+    ],
+    Rows: [
+      "Hinge with a flat back and brace the free hand on a bench or thigh.",
+      "Pull the bell to the hip, leading with the elbow, not the hand.",
+      "Pause briefly at the top, then lower under control without twisting.",
+    ],
+    "Strict press": [
+      "Start with the bell in the rack, wrist straight and elbow under the bell.",
+      "Press overhead without leaning back or using the legs.",
+      "Finish with the biceps by the ear and the bell stacked over the shoulder.",
+    ],
+    Pullovers: [
+      "Lie on your back and hold the bell over the chest with both hands.",
+      "Lower the bell behind the head with a slight elbow bend, ribs down.",
+      "Pull the bell back over the chest using the lats, not a sit-up.",
+    ],
+    Curls: [
+      "Stand tall, elbows pinned near the sides, palms facing forward or as prescribed.",
+      "Curl without swinging the torso or letting the elbows drift forward.",
+      "Lower until the arms are long; keep the wrists neutral.",
+    ],
+    "Overhead triceps extensions": [
+      "Hold the bell overhead or behind the head with elbows pointing forward.",
+      "Bend only at the elbows to lower the bell behind the head.",
+      "Extend without flaring the elbows or arching the lower back.",
+    ],
+    Halos: [
+      "Hold the bell by the horns at chest height, close to the body.",
+      "Circle the bell around the head slowly, keeping the ribs down.",
+      "Move from the shoulders; do not crank the neck or lean away.",
+    ],
+    Cleans: [
+      "Hike the bell, then snap the hips so the bell travels close to the body.",
+      "Punch the hand through as the bell turns over into the rack.",
+      "Catch with a tall posture; do not let the bell crash onto the forearm.",
+    ],
+    "Clean-and-press": [
+      "Clean the bell to a quiet rack first, then press overhead.",
+      "Keep the wrist straight in the rack and the elbow under the bell.",
+      "Press without leaning; lower to the rack before the next clean.",
+    ],
+    Swings: [
+      "Hinge, hike the bell, and drive the hips so the bell floats up.",
+      "Keep a packed shoulder and a long spine through the hinge.",
+      "The arms guide the bell; the hips supply the power.",
+    ],
+    "Suitcase carry": [
+      "Hold one bell at your side and stand tall, shoulders level.",
+      "Walk with short, quiet steps and resist leaning toward or away from the bell.",
+      "Brace as if someone might bump you; switch sides after the timed carry.",
+    ],
+    "Two-hand press": [
+      "Hold the bell by the horns at chest height, elbows under the hands.",
+      "Press straight overhead without leaning back or flaring the ribs.",
+      "Lock out with the bell stacked over the shoulders, then lower with control.",
+    ],
+    "Cat-cows": [
+      "Start on hands and knees with wrists under shoulders and knees under hips.",
+      "Round the spine on the exhale, then gently extend on the inhale.",
+      "Move slowly through the whole back; do not force the neck.",
+    ],
+    "Good mornings": [
+      "Stand with a soft knee bend and the bell held at the chest or on the back.",
+      "Hinge at the hips, sending them back while the spine stays long.",
+      "Stop when the hamstrings load, then drive the hips forward to stand.",
+    ],
+    "World's greatest stretch": [
+      "From a long lunge, plant the inside hand and rotate the other arm open.",
+      "Keep the back knee off the floor if you can, hips square as you rotate.",
+      "Breathe into the stretch; switch sides after the prescribed reps.",
+    ],
+    "Pause goblet squats": [
+      "Hold the bell at the chest and squat to a comfortable depth.",
+      "Pause for a beat at the bottom without relaxing the brace.",
+      "Stand by driving the floor away; keep the knees tracking over the toes.",
+    ],
+    "Light swings": [
+      "Use a lighter bell and the same hip-hinge pattern as a working swing.",
+      "Keep the bell close on the hike and snap the hips, not the arms.",
+      "Stop the set if the lower back takes over from the hips.",
+    ],
+    "Leg swings": [
+      "Hold a support and swing one leg forward and back in a relaxed arc.",
+      "Keep the torso tall; let the hip move, not the lower back.",
+      "Start small and gradually increase the range.",
+    ],
+    "Lateral leg swings": [
+      "Face a support and swing one leg across the body, then out to the side.",
+      "Keep the standing hip stacked and the toes mostly forward.",
+      "Use a smooth tempo; do not whip the leg with momentum.",
+    ],
+    "Hip stepovers": [
+      "Stand beside an imaginary hurdle and step one leg over, then the other.",
+      "Lift the knee, rotate the hip, and place the foot quietly.",
+      "Stay tall through the torso as the hip opens.",
+    ],
+    "Pelvis rotations": [
+      "Stand with feet under hips and hands on the hips or a club across the chest.",
+      "Rotate the pelvis left and right without twisting the knees.",
+      "Keep the motion smooth and stop before the lower back pinches.",
+    ],
+    "Golf posture rotations": [
+      "Hinge into golf posture with a long spine and soft knees.",
+      "Rotate the chest over a stable pelvis, as if starting a backswing.",
+      "Keep the head quiet and the hips from sliding sideways.",
+    ],
+    "Back and forward bends": [
+      "Stand tall, then hinge or bend only as far as the hamstrings and back allow.",
+      "Keep the knees soft and the motion controlled in both directions.",
+      "Return to standing by stacking the ribs over the pelvis.",
+    ],
+    "Arms opening and closing": [
+      "Stand tall and open the arms wide, then wrap them across the chest.",
+      "Move through a comfortable shoulder range without shrugging.",
+      "Keep the ribs down so the motion stays in the upper back and shoulders.",
+    ],
+    "Arm circles": [
+      "Stand tall and draw slow circles with both arms, forward then backward.",
+      "Start small and grow the circle only while the shoulders stay relaxed.",
+      "Keep the neck long; do not hike the shoulders toward the ears.",
+    ],
+    "Neck rotations": [
+      "Sit or stand tall and turn the head slowly left, then right.",
+      "Keep the motion pain-free and stop short of any pinch.",
+      "Move only the neck; leave the shoulders quiet.",
+    ],
+    "Mobility A": [
+      "Move through the 10-minute mobility sequence at an easy, nasal-breathing pace.",
+      "Keep each position controlled; do not bounce into end range.",
+      "Stop any drill that causes sharp pain and switch to an easier range.",
+    ],
+    "DB floor press": [
+      "Lie on your back with dumbbells over the chest, upper arms about 45 degrees out.",
+      "Lower until the triceps touch the floor, then press without bouncing.",
+      "Keep wrists stacked over elbows and the lower back gently on the floor.",
+    ],
+    "DB dead-bug press": [
+      "Lie on your back, opposite arm and leg reaching long while the low back stays down.",
+      "Press the dumbbell without letting the ribs flare or the back arch.",
+      "Move slowly; switch sides after the prescribed reps.",
+    ],
+    "DB goblet squat": [
+      "Hold one dumbbell vertically at the chest, elbows tucked.",
+      "Sit between the heels with the chest tall and knees tracking over the toes.",
+      "Stand by driving through the whole foot.",
+    ],
+    "DB Romanian deadlift": [
+      "Hold dumbbells in front of the thighs, knees softly bent.",
+      "Hinge the hips back, sliding the bells down the legs with a long spine.",
+      "Stop when the hamstrings load, then drive the hips forward to stand.",
+    ],
+    "DB row": [
+      "Hinge with a flat back and let the working arm hang long.",
+      "Pull the dumbbell to the hip, leading with the elbow.",
+      "Lower under control; finish all reps on one side before switching.",
+    ],
+    "DB bent-over rear-delt fly": [
+      "Hinge forward with a flat back and a slight elbow bend.",
+      "Raise the dumbbells out to the sides until the arms are about parallel to the floor.",
+      "Lead with the elbows and avoid shrugging or swinging.",
+    ],
+    "DB woodchop": [
+      "Stand tall and hold one dumbbell with both hands.",
+      "Rotate from high on one side to low on the opposite hip, or the reverse.",
+      "Turn through the torso and hips; keep the arms as guides, not the engine.",
+    ],
+    "DB suitcase march": [
+      "Hold one dumbbell at your side and stand tall, shoulders level.",
+      "March in place with controlled steps, resisting a lean toward the weight.",
+      "Brace the trunk; switch sides after the timed interval.",
+    ],
+    "DB goblet thruster": [
+      "Hold the dumbbell at the chest and squat to a comfortable depth.",
+      "Stand and press the bell overhead in one smooth motion.",
+      "Lower the bell back to the chest before the next squat.",
+    ],
+    "DB alternating snatch or swing": [
+      "Hike the dumbbell, then drive the hips so it travels close to the body.",
+      "For a snatch, punch through to lockout overhead; for a swing, stop near chest height.",
+      "Alternate arms each rep and keep the spine long on the hinge.",
+    ],
+    "DB hammer curl": [
+      "Stand tall with palms facing each other and elbows near the sides.",
+      "Curl without swinging the torso or drifting the elbows forward.",
+      "Lower until the arms are long; keep the wrists neutral.",
+    ],
+    "DB overhead triceps extension": [
+      "Hold one dumbbell overhead with both hands, elbows pointing forward.",
+      "Bend the elbows to lower the bell behind the head.",
+      "Extend without flaring the elbows or arching the lower back.",
+    ],
+    "DB goblet squat hold": [
+      "Hold a light dumbbell at the chest and sit into a comfortable squat.",
+      "Keep the chest tall, heels down, and knees tracking over the toes.",
+      "Breathe steadily for the hold; stand up if the position breaks down.",
+    ],
+    "DB windmill": [
+      "Press or hold the dumbbell overhead and turn the feet slightly away from that arm.",
+      "Hinge and reach the free hand down the inside of the front leg.",
+      "Keep the overhead arm stacked and the eyes on the bell; switch sides after the reps.",
+    ],
+    "DB thoracic rotation": [
+      "Start on all fours or in a half-kneeling stance with the dumbbell as a light guide.",
+      "Rotate the upper back open, following the bell with the eyes.",
+      "Keep the hips quiet so the motion stays in the mid-back.",
+    ],
+    "Dynamic Warm-Up A": [
+      "Move through the guided 10-minute warm-up before Workout A.",
+      "Keep each drill crisp and controlled; the goal is to raise temperature, not fatigue.",
+      "Skip any drill that causes sharp pain and continue with the rest of the sequence.",
+    ],
+    "Dynamic Warm-Up B": [
+      "Move through the guided 10-minute warm-up before Workout B.",
+      "Keep each drill crisp and controlled; the goal is to raise temperature, not fatigue.",
+      "Skip any drill that causes sharp pain and continue with the rest of the sequence.",
+    ],
+    "Dynamic Warm-Up C": [
+      "Move through the guided 10-minute warm-up before Workout C.",
+      "Keep each drill crisp and controlled; the goal is to raise temperature, not fatigue.",
+      "Skip any drill that causes sharp pain and continue with the rest of the sequence.",
+    ],
+    "Countermovement Jump (CMJ)": [
+      "Dip quickly into a quarter squat, then jump as high as you can.",
+      "Swing the arms and land softly with knees tracking over the toes.",
+      "Reset fully between reps; quality of jump matters more than speed.",
+    ],
+    "Band Transition (speed)": [
+      "Set the band so it pulls you into rotation, then reverse that pull quickly.",
+      "Keep the hips and chest turning together, like a golf transition.",
+      "Move fast but stay balanced; finish all reps on one side first.",
+    ],
+    "Hands Elevated Ballistic Push-Up #2": [
+      "Place the hands on a bench or box and keep the body in one line.",
+      "Lower under control, then push hard enough that the hands leave the support.",
+      "Land softly and go straight into the next rep.",
+    ],
+    "Barbell Heels Elevated Full Squat": [
+      "Elevate the heels slightly and squat as deep as you can with a tall chest.",
+      "Keep the bar over mid-foot and the knees tracking over the toes.",
+      "Drive up without the hips shooting back first.",
+    ],
+    "Barbell Bench Press": [
+      "Lie with eyes under the bar, feet planted, and shoulder blades set.",
+      "Lower the bar to the lower chest with elbows about 45 degrees out.",
+      "Press up and slightly back; keep wrists stacked over the elbows.",
+    ],
+    "Lat Pull Down - Overhand": [
+      "Take an overhand grip a bit wider than the shoulders.",
+      "Pull the bar to the upper chest, leading with the elbows.",
+      "Control the return until the arms are long; do not lean way back.",
+    ],
+    "Downward Cable Rotation": [
+      "Set the cable high and stand side-on, arms long toward the stack.",
+      "Rotate down and across the body, finishing with the hands near the opposite hip.",
+      "Turn through the torso; keep the arms from doing all the work.",
+    ],
+    "Alternate Lateral Jump": [
+      "Jump sideways off one leg and land softly on the other.",
+      "Stick the landing for a beat with the knee tracking over the toes.",
+      "Stay low and athletic; do not let the knee cave inward.",
+    ],
+    "Band Rotation (speed)": [
+      "Anchor the band at chest height and stand side-on.",
+      "Rotate the torso quickly away from the anchor, then return under control.",
+      "Keep the hips and chest turning together; finish all reps on one side.",
+    ],
+    "Band Chest Press (speed)": [
+      "Anchor the band behind you at chest height and hold the handles at the chest.",
+      "Press forward quickly, then return with control.",
+      "Keep the ribs down and the shoulders from shrugging.",
+    ],
+    "Barbell Split Squat": [
+      "Take a split stance with the front heel planted and the back knee under the hip.",
+      "Lower until both knees bend to about 90 degrees.",
+      "Drive through the front foot to stand; finish all reps on one side first.",
+    ],
+    "Pull-Up - Underhand": [
+      "Take an underhand grip about shoulder width and hang with the arms long.",
+      "Pull until the chin clears the bar, leading with the chest.",
+      "Lower under control; use a band or jump if you cannot complete the reps.",
+    ],
+    "Dumbbell Overhead Press": [
+      "Hold dumbbells at shoulder height with wrists stacked over elbows.",
+      "Press overhead without leaning back or flaring the ribs.",
+      "Lock out with the bells over the shoulders, then lower with control.",
+    ],
+    "Ab Wheel Rollout": [
+      "Kneel and hold the wheel under the shoulders, ribs down.",
+      "Roll forward only as far as you can keep the lower back from sagging.",
+      "Pull back with the abs and lats; shorten the range if the hips pike.",
+    ],
+    "Broad Jump": [
+      "Dip into a quarter squat, swing the arms, and jump forward for distance.",
+      "Land softly on both feet with the knees tracking over the toes.",
+      "Stick the landing before the next jump.",
+    ],
+    "Med Ball Pull Down": [
+      "Hold a med ball overhead or at the high cable and brace the trunk.",
+      "Pull the ball down toward the hips or chest with speed, then reset.",
+      "Keep the ribs from flaring; the lats and trunk do the work.",
+    ],
+    "Band Row (speed)": [
+      "Anchor the band at chest height and stand tall with arms long.",
+      "Row the handles quickly to the ribs, squeezing the shoulder blades.",
+      "Return under control without rounding the upper back.",
+    ],
+    "Hex Bar Deadlift": [
+      "Stand in the hex bar with feet under hips and handles at your sides.",
+      "Brace, push the floor away, and stand tall without hyperextending.",
+      "Hinge the hips back to lower; keep the bar close and the spine long.",
+    ],
+    "Incline Barbell Bench Press": [
+      "Set the bench to a modest incline and set the shoulder blades.",
+      "Lower the bar to the upper chest with elbows about 45 degrees out.",
+      "Press up without bouncing the bar or lifting the hips.",
+    ],
+    "Calf Raise - Leg Press Machine": [
+      "Place the balls of the feet on the platform with the legs nearly straight.",
+      "Lower the heels for a full stretch, then press through the toes.",
+      "Pause briefly at the top; do not bounce out of the bottom.",
+    ],
+    "Single Arm Cable Row": [
+      "Stand or sit tall and let the working arm reach long toward the stack.",
+      "Row the handle to the hip, leading with the elbow.",
+      "Keep the torso from twisting; finish all reps on one side first.",
+    ],
+    "Dumbbell Side Bend": [
+      "Hold one dumbbell at your side and stand tall, feet under hips.",
+      "Bend sideways toward the weight, then return by pulling with the opposite side.",
+      "Keep the motion in the frontal plane; do not twist or lean forward.",
+    ],
+    "Repeated Counter Movement Jump": [
+      "Dip and jump, land softly, and go straight into the next jump.",
+      "Keep contacts short and the knees tracking over the toes.",
+      "Stop the set if landings get loud or the knees cave in.",
+    ],
+    "Hands Elevated Ballistic Push-Up #1": [
+      "Hands on a bench, body in one line, lower with control.",
+      "Push explosively so the hands lighten or leave the bench.",
+      "Land softly and keep the hips from sagging.",
+    ],
+    "Paused Barbell Squat": [
+      "Squat to depth, then pause for a beat without relaxing the brace.",
+      "Keep the bar over mid-foot and the chest tall during the pause.",
+      "Drive up from the paused position without bouncing.",
+    ],
+    "Paused Barbell Bench Press": [
+      "Lower the bar to the chest and pause briefly without sinking.",
+      "Keep the shoulder blades set and the feet planted during the pause.",
+      "Press from a dead stop; do not bounce the bar off the chest.",
+    ],
+    "Lat Pull Down - Underhand": [
+      "Take an underhand grip about shoulder width.",
+      "Pull the bar to the upper chest, elbows driving down.",
+      "Control the return to a full hang; avoid swinging the torso.",
+    ],
+    "Cable Transition": [
+      "Set the cable so it loads rotation, then reverse direction quickly.",
+      "Turn the hips and chest together, as in a golf transition.",
+      "Stay balanced and finish all reps on one side first.",
+    ],
+    "Band Resisted Lateral Jump": [
+      "Attach a band for light lateral resistance and jump sideways.",
+      "Land softly on the outside leg with the knee tracking over the toes.",
+      "Stick the landing before jumping back.",
+    ],
+    "Dumbbell RFE Split Squat": [
+      "Place the rear foot on a bench and hold dumbbells at the sides.",
+      "Lower until the front thigh is about parallel, torso tall.",
+      "Drive through the front heel; finish all reps on one side first.",
+    ],
+    "Single Arm Dumbbell Overhead Press": [
+      "Hold one dumbbell at the shoulder, wrist stacked, ribs down.",
+      "Press overhead without leaning away from the weight.",
+      "Lock out over the shoulder, then lower with control; switch sides after the reps.",
+    ],
+    "Single Arm Dumbbell Row": [
+      "Hinge or brace one hand on a bench and let the working arm hang.",
+      "Row the dumbbell to the hip without twisting the torso.",
+      "Lower under control; finish all reps on one side first.",
+    ],
+    "Weighted Countermovement Jump": [
+      "Hold a light load, dip quickly, and jump as high as you can.",
+      "Land softly with knees tracking over the toes.",
+      "Keep the load light enough that the jump stays fast and quiet.",
+    ],
+    "Hands Elevated Ballistic Push-Up #3": [
+      "Use a lower hand support than the earlier ballistic push-up variations.",
+      "Lower with control, then push hard enough that the hands leave the support.",
+      "Land softly and keep the body in one line.",
+    ],
+    "Barbell Squat": [
+      "Set the bar on the upper back, brace, and squat to a depth you can own.",
+      "Keep the bar over mid-foot and the knees tracking over the toes.",
+      "Drive up without the hips shooting back or the chest collapsing.",
+    ],
+    "Lat Pull Down - Neutral Grip": [
+      "Use a neutral handle and sit tall with thighs secured.",
+      "Pull the handles to the upper chest, elbows driving down.",
+      "Control the return until the arms are long.",
+    ],
+    "Lateral Jump with 1/4 Turn": [
+      "Jump laterally and rotate about a quarter turn in the air.",
+      "Land softly, stick the landing, and face the new direction.",
+      "Keep the knee tracking over the toes on every landing.",
+    ],
+    "Dumbbell BFE Split Squat": [
+      "Place the front foot on a small elevation and the rear foot on the floor.",
+      "Lower straight down, keeping the front heel planted.",
+      "Drive through the front foot; finish all reps on one side first.",
+    ],
+    "Pull-Up - Overhand": [
+      "Take an overhand grip a bit wider than the shoulders and hang long.",
+      "Pull until the chin clears the bar without kipping.",
+      "Lower under control; use assistance if the reps break down.",
+    ],
+    "Eccentric Overload Dumbbell Overhead Press": [
+      "Press the dumbbells up with both arms, or with help from the legs if needed.",
+      "Lower slowly for about 3 seconds, resisting the whole way.",
+      "Keep the ribs down and stop the set if the lower back arches.",
+    ],
+    "180 Degree Jump": [
+      "Dip, jump, and rotate 180 degrees in the air.",
+      "Land softly facing the opposite direction and stick the landing.",
+      "Reset fully before the next jump; keep the knees tracking over the toes.",
+    ],
+  };
+
+  function demoSearchUrl(name) {
+    const query = String(name || "").trim() + " form demo";
+    return "https://www.youtube.com/results?search_query=" + encodeURIComponent(query);
+  }
+
+  function guideFor(name) {
+    const key = typeof name === "string" ? name : "";
+    const cues = GUIDES[key];
+    if (!cues || !cues.length) return null;
+    return {
+      name: key,
+      cues: cues.slice(0, 3),
+      demoUrl: demoSearchUrl(key),
+    };
+  }
+
+  function planExerciseNames() {
+    const seen = {};
+    const names = [];
+    PLANS.forEach((plan) => {
+      (plan.exercises || []).forEach((ex) => {
+        if (!ex || !ex.name || seen[ex.name]) return;
+        seen[ex.name] = true;
+        names.push(ex.name);
+      });
+    });
+    return names;
+  }
+
+  function sessionWhen(session) {
+    const iso = session && (session.completedAt || session.startedAt);
+    if (typeof iso !== "string" || !iso) return null;
+    const date = new Date(iso);
+    return Number.isNaN(date.getTime()) ? null : date;
+  }
+
+  function doneWorkSets(ex) {
+    if (!ex || !Array.isArray(ex.sets)) return [];
+    return ex.sets.filter((set) => set && set.done && set.kind !== "warmup");
+  }
+
+  function setLoad(set, unit) {
+    if (!set || set.weight === "" || set.weight == null) return null;
+    const from = set.unit === "kg" || set.unit === "lb" ? set.unit : unit;
+    return convertWeight(set.weight, from, unit);
+  }
+
+  function setAmount(set) {
+    const n = Number(set && set.reps);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  }
+
+  /* One point per finished session that logged the named exercise.
+     Max weight is the heaviest done work set. Volume is load × reps, or the
+     reps/seconds themselves when no load was logged. Warm-up sets are ignored. */
+  function chartSeries(history, exerciseName, opts) {
+    const options = opts || {};
+    const unit = options.unit === "kg" ? "kg" : "lb";
+    const metric = options.metric === "volume" ? "volume" : "weight";
+    const name = typeof exerciseName === "string" ? exerciseName : "";
+    const list = Array.isArray(history) ? history : [];
+    const points = [];
+    for (let i = list.length - 1; i >= 0; i--) {
+      const session = list[i];
+      if (!session || !Array.isArray(session.exercises) || !name) continue;
+      const when = sessionWhen(session);
+      if (!when) continue;
+      let maxWeight = null;
+      let volume = 0;
+      let logged = false;
+      session.exercises.forEach((ex) => {
+        if (!ex || ex.name !== name) return;
+        doneWorkSets(ex).forEach((set) => {
+          logged = true;
+          const load = setLoad(set, unit);
+          const amount = setAmount(set);
+          if (load != null && (maxWeight == null || load > maxWeight)) maxWeight = load;
+          if (ex.tracking === "check") volume += 1;
+          else if (load != null && load > 0 && amount > 0) volume += load * amount;
+          else if (amount > 0) volume += amount;
+          else volume += 1;
+        });
+      });
+      if (!logged) continue;
+      const roundedVolume = roundWeight(volume);
+      points.push({
+        at: when.toISOString(),
+        sessionId: typeof session.id === "string" ? session.id : "",
+        maxWeight: maxWeight,
+        volume: roundedVolume,
+        value: metric === "volume" ? roundedVolume : maxWeight,
+      });
+    }
+    return {
+      exercise: name,
+      metric: metric,
+      unit: unit,
+      points: points,
+      empty: points.length === 0,
+      single: points.length === 1,
+    };
+  }
+
+  function chartExerciseNames(history) {
+    const seen = {};
+    const names = [];
+    const list = Array.isArray(history) ? history : [];
+    for (let i = list.length - 1; i >= 0; i--) {
+      const session = list[i];
+      if (!session || !Array.isArray(session.exercises)) continue;
+      session.exercises.forEach((ex) => {
+        if (!ex || typeof ex.name !== "string" || !ex.name || seen[ex.name]) return;
+        if (!doneWorkSets(ex).length) return;
+        seen[ex.name] = true;
+        names.push(ex.name);
+      });
+    }
+    names.sort((a, b) => a.localeCompare(b));
+    return names;
+  }
+
+  function startOfWeek(date) {
+    const d = date instanceof Date ? new Date(date.getTime()) : new Date(date);
+    if (Number.isNaN(d.getTime())) return null;
+    d.setHours(0, 0, 0, 0);
+    const day = d.getDay();
+    const back = day === 0 ? 6 : day - 1;
+    d.setDate(d.getDate() - back);
+    return d;
+  }
+
+  function addDays(date, days) {
+    const d = new Date(date.getTime());
+    d.setDate(d.getDate() + days);
+    return d;
+  }
+
+  function weekKey(date) {
+    const start = startOfWeek(date);
+    if (!start) return "";
+    const month = String(start.getMonth() + 1).padStart(2, "0");
+    const day = String(start.getDate()).padStart(2, "0");
+    return start.getFullYear() + "-" + month + "-" + day;
+  }
+
+  function parseWeekKey(key) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(key || "");
+    if (!match) return null;
+    return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  }
+
+  /* Weekly streak counts consecutive Monday-start weeks with at least one workout.
+     An empty current week still keeps the streak alive through last week. */
+  function weeklyConsistency(history, now, weekCount) {
+    const nowDate = now instanceof Date && !Number.isNaN(now.getTime()) ? now : new Date();
+    const weeks = weekCount > 0 ? Math.floor(weekCount) : 8;
+    const counts = {};
+    (Array.isArray(history) ? history : []).forEach((session) => {
+      const when = sessionWhen(session);
+      if (!when) return;
+      const key = weekKey(when);
+      if (!key) return;
+      counts[key] = (counts[key] || 0) + 1;
+    });
+
+    const thisStart = startOfWeek(nowDate);
+    const recent = [];
+    for (let i = weeks - 1; i >= 0; i--) {
+      const start = addDays(thisStart, -7 * i);
+      const key = weekKey(start);
+      recent.push({ start: key, count: counts[key] || 0 });
+    }
+
+    function streakFrom(startDate) {
+      let streak = 0;
+      let cursor = startDate;
+      while (cursor && counts[weekKey(cursor)] > 0) {
+        streak += 1;
+        cursor = addDays(cursor, -7);
+      }
+      return streak;
+    }
+
+    let current = streakFrom(thisStart);
+    if (current === 0) current = streakFrom(addDays(thisStart, -7));
+
+    let best = 0;
+    const keys = Object.keys(counts).sort();
+    let run = 0;
+    let prev = null;
+    keys.forEach((key) => {
+      const start = parseWeekKey(key);
+      const expected = prev ? weekKey(addDays(prev, 7)) : null;
+      if (prev && expected === key) run += 1;
+      else run = 1;
+      if (run > best) best = run;
+      prev = start;
+    });
+
+    return {
+      current: current,
+      best: best,
+      recent: recent,
+      thisWeek: counts[weekKey(thisStart)] || 0,
+    };
+  }
+
   return {
     STORAGE_KEY: STORAGE_KEY,
     FIT_FOR_GOLF: FIT_FOR_GOLF,
@@ -1171,5 +1832,13 @@
     emomRestore: emomRestore,
     emomSync: emomSync,
     emomOnStorage: emomOnStorage,
+    GUIDES: GUIDES,
+    demoSearchUrl: demoSearchUrl,
+    guideFor: guideFor,
+    planExerciseNames: planExerciseNames,
+    chartSeries: chartSeries,
+    chartExerciseNames: chartExerciseNames,
+    weeklyConsistency: weeklyConsistency,
+    weekKey: weekKey,
   };
 });
