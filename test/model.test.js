@@ -94,7 +94,7 @@ test("rest defaults are 75s except Day 3", () => {
   assert.equal(model.defaultRest("missing"), 75);
 });
 
-test("strength rotation skips warm-ups, the 30-minute full body, and Fit For Golf", () => {
+test("strength rotation skips warm-ups, the 30-minute full body, the Muscle Freak circuit, and Fit For Golf", () => {
   assert.equal(model.nextStrengthPlanId([]), "day1");
   assert.equal(model.nextStrengthPlanId([{ planId: "day1" }]), "day2");
   assert.equal(model.nextStrengthPlanId([{ planId: "kb-warmup" }, { planId: "day2" }]), "day3");
@@ -106,6 +106,66 @@ test("strength rotation skips warm-ups, the 30-minute full body, and Fit For Gol
   assert.equal(model.nextStrengthPlanId([{ planId: "full-body-30" }]), "day1");
   assert.equal(model.nextStrengthPlanId([{ planId: "full-body-30" }, { planId: "day2" }]), "day3");
   assert.equal(model.nextStrengthPlanId([{ planId: "ffg-p1-a" }, { planId: "full-body-30" }, { planId: "day3" }]), "day1");
+  assert.equal(model.nextStrengthPlanId([{ planId: "muscle-freak" }]), "day1");
+  assert.equal(model.nextStrengthPlanId([{ planId: "muscle-freak" }, { planId: "day2" }]), "day3");
+});
+
+test("Full Body Kettlebell (Muscle Freak) is a standalone circuit with 9 moves, 5 rounds, and 150s rest", () => {
+  assert.deepEqual(
+    model.PLANS.filter((plan) => plan.group === "days").map((plan) => plan.id),
+    ["day1", "day2", "day3"]
+  );
+  const plan = model.planById("muscle-freak");
+  assert.ok(plan);
+  assert.equal(plan.group, "standalone");
+  assert.equal(plan.name, "Full Body Kettlebell (Muscle Freak)");
+  assert.equal(plan.rounds, 5);
+  assert.equal(plan.restDefault, 150);
+  assert.equal(model.defaultRest("muscle-freak"), 150);
+  assert.match(plan.summary, /one kettlebell/);
+  assert.equal(plan.cue, "Drive from the hips on the swings and cleans.");
+  assert.equal(plan.emom, undefined);
+  assert.deepEqual(names("muscle-freak"), [
+    "Rows",
+    "Cleans",
+    "Swings",
+    "Goblet squats",
+    "Biceps curls",
+    "Triceps extensions",
+    "Pullovers",
+    "Alternating halos",
+    "Push-ups",
+  ]);
+  assert.equal(plan.exercises.length, 9);
+  assert.deepEqual(
+    plan.exercises.map((ex) => ex.target),
+    [5, 5, 5, 5, 5, 5, 5, 10, 10]
+  );
+  assert.deepEqual(
+    plan.exercises.map((ex) => ex.prescription),
+    ["5", "5", "5", "5", "5", "5", "5", "10", "10"]
+  );
+  plan.exercises.forEach((ex) => {
+    assert.equal(ex.tracking, "reps");
+    assert.doesNotMatch(ex.prescription, /side/i);
+  });
+  assert.equal(plan.exercises[8].weighted, false);
+
+  const session = model.createSession(plan, {
+    unit: "lb",
+    id: "mf-1",
+    startedAt: "2026-12-29T12:00:00.000Z",
+  });
+  assert.equal(session.planId, "muscle-freak");
+  assert.equal(session.restDefault, 150);
+  assert.equal(session.exercises.length, 9);
+  session.exercises.forEach((ex, index) => {
+    assert.equal(ex.sets.length, 5);
+    assert.equal(ex.sets[0].reps, String(plan.exercises[index].target));
+  });
+  assert.equal(session.exercises[0].tracking, "reps");
+  assert.equal(session.exercises[1].tracking, "reps");
+  assert.equal(session.exercises[8].weighted, false);
 });
 
 test("30-minute full body is a standalone EMOM and does not replace the training days", () => {
