@@ -8,12 +8,16 @@ Open `index.html`, or serve this folder (`python3 -m http.server`) and add it to
 
 ## Screens
 
+A floating tab bar keeps the four main sections one tap away: **Today**, **Workout**, **Progress**, and **Plans**. Settings and the rest timer stay in the header. Deep links use `#today`, `#workout`, `#progress`, and `#plans`.
+
 - **Today** — the next strength day (Day 1 → Day 2 → Day 3), today's 5-minute dumbbell, the standalone 30-minute full body, Fit For Golf, and the warm-ups
 - **Workout** — log sets, reps, and weight. Monday–Saturday dumbbell days run a 5-minute alternating EMOM; Sunday is a 5-minute mobility flow. The 30-minute full body has its own 60-second EMOM clock
-- **Progress** — history of finished workouts
-- **Plans** — Day 1–3, the 7-day 5-minute dumbbell, the standalone 30-minute full body, the kettlebell warm-up, the golf warm-ups, and the 12-week Fit For Golf program
+- **Progress** — weekly streaks, an exercise weight/volume chart, and history of finished workouts
+- **Plans** — Day 1–3, the 7-day 5-minute dumbbell, the standalone 30-minute full body, the kettlebell warm-up, the golf warm-ups, and the 12-week Fit For Golf program. Each movement has a Form toggle with cues and a demo search link
 
 Finishing a 5-minute dumbbell session, the 30-minute full body, or a Fit For Golf workout does not advance the Day 1–3 rotation. Weight for each movement is remembered by its name.
+
+On Workout and Plans, tap **Form** for two or three cues and a YouTube search for that movement. Progress charts are drawn as inline SVG, so they work offline. Demo links need a network connection.
 
 The 30-minute full body clock counts each minute of a 6-minute circuit (five work minutes and one rest) for 5 rounds.
 

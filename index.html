@@ -46,13 +46,31 @@
     <main id="main"></main>
 
     <nav class="tabs" aria-label="Sections">
-      <button type="button" data-action="tab" data-tab="today">Today</button>
-      <button type="button" data-action="tab" data-tab="workout">
-        Workout
+      <button type="button" data-action="tab" data-tab="today" aria-label="Today">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+          <path fill="currentColor" d="M7 3.5a1 1 0 0 1 1 1V6h8V4.5a1 1 0 1 1 2 0V6h.5A2.5 2.5 0 0 1 21 8.5v10A2.5 2.5 0 0 1 18.5 21h-13A2.5 2.5 0 0 1 3 18.5v-10A2.5 2.5 0 0 1 5.5 6H6V4.5a1 1 0 0 1 1-1zM5 10v8.5c0 .3.2.5.5.5h13c.3 0 .5-.2.5-.5V10H5zm3.2 2.2h2.2v2.2H8.2V12.2zm5.4 0h2.2v2.2h-2.2V12.2z"/>
+        </svg>
+        <span>Today</span>
+      </button>
+      <button type="button" data-action="tab" data-tab="workout" aria-label="Workout">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+          <path fill="currentColor" d="M2.8 9.2h1.8v5.6H2.8V9.2zm2.6-2.2h2.2v10H5.4V7zm11 0h2.2v10h-2.2V7zm2.6 2.2h1.8v5.6h-1.8V9.2zM8.2 11h7.6v2H8.2v-2z"/>
+        </svg>
+        <span>Workout</span>
         <span id="workout-dot" class="dot" hidden></span>
       </button>
-      <button type="button" data-action="tab" data-tab="progress">Progress</button>
-      <button type="button" data-action="tab" data-tab="plans">Plans</button>
+      <button type="button" data-action="tab" data-tab="progress" aria-label="Progress">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+          <path fill="currentColor" d="M4 19.5a1 1 0 0 1-1-1V14a1 1 0 1 1 2 0v4.5a1 1 0 0 1-1 1zm5.3 0a1 1 0 0 1-1-1V10a1 1 0 1 1 2 0v8.5a1 1 0 0 1-1 1zm5.4 0a1 1 0 0 1-1-1V12a1 1 0 1 1 2 0v6.5a1 1 0 0 1-1 1zm5.3 0a1 1 0 0 1-1-1V6a1 1 0 1 1 2 0v12.5a1 1 0 0 1-1 1z"/>
+        </svg>
+        <span>Progress</span>
+      </button>
+      <button type="button" data-action="tab" data-tab="plans" aria-label="Plans">
+        <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true">
+          <path fill="currentColor" d="M7 3.5h7.2L19 8.3V20a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 6 20V5A1.5 1.5 0 0 1 7.5 3.5H7zm7 1.7V8h2.8L14 5.2zM8.5 11a.9.9 0 0 0 0 1.8h7a.9.9 0 1 0 0-1.8h-7zm0 3.6a.9.9 0 0 0 0 1.8h7a.9.9 0 1 0 0-1.8h-7zm0 3.6a.9.9 0 0 0 0 1.8h4.4a.9.9 0 1 0 0-1.8H8.5z"/>
+        </svg>
+        <span>Plans</span>
+      </button>
     </nav>
 
   <div id="timer-sheet" class="overlay" hidden>

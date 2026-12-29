@@ -7,7 +7,6 @@
     return;
   }
 
-  const TABS = ["today", "workout", "progress", "plans"];
   let state = M.emptyState();
   let persist = true;
   let recovery = false;
@@ -16,6 +15,9 @@
   let ffgPhase = 1;
   let renderedTab = null;
   let expandedId = null;
+  let chartExercise = "";
+  let chartMetric = "weight";
+  let openForm = null;
   let toastTimer = 0;
   let audioCtx = null;
   let announcedCue = null;
@@ -449,6 +451,21 @@
       .join("")}</ul>`;
   }
 
+  function planCircuitList(plan) {
+    const stations = M.circuitStations(plan);
+    if (!stations) return planExerciseList(plan);
+    return `<ul class="plan-list">${stations
+      .map((station) => {
+        if (station.name === "Rest") {
+          return `<li class="plan-ex"><div class="plan-ex-row"><span class="plan-ex-name">${station.minute} · Rest</span><span class="plan-rx">${esc(station.detail)}</span></div></li>`;
+        }
+        const index = plan.exercises.findIndex((ex) => ex.name === station.name);
+        const ex = index >= 0 ? plan.exercises[index] : { name: station.name, prescription: station.detail };
+        return planExerciseRow(plan, ex, index >= 0 ? index : station.minute);
+      })
+      .join("")}</ul>`;
+  }
+
   function emomMarkup(plan) {
     const stations = M.circuitStations(plan) || [];
     const rows = stations
@@ -498,6 +515,45 @@
     return `<li><span>${esc(exerciseTitle(ex))}</span>${rx}</li>`;
   }
 
+  function formKey(scope, id) {
+    return scope + ":" + id;
+  }
+
+  function formToggle(key, name) {
+    const guide = M.guideFor(name);
+    if (!guide) return "";
+    const open = openForm === key;
+    return `<button type="button" class="form-btn" data-action="toggle-form" data-form="${esc(key)}" aria-expanded="${open ? "true" : "false"}" aria-label="Form notes for ${esc(name)}">Form</button>`;
+  }
+
+  function formPanel(key, name) {
+    if (openForm !== key) return "";
+    const guide = M.guideFor(name);
+    if (!guide) return "";
+    const cues = guide.cues.map((cue) => `<li>${esc(cue)}</li>`).join("");
+    return `<div class="form-panel">
+      <ul class="form-cues">${cues}</ul>
+      <a class="form-demo" href="${esc(guide.demoUrl)}" target="_blank" rel="noopener noreferrer">Watch form demo</a>
+    </div>`;
+  }
+
+  function planExerciseRow(plan, ex, index) {
+    const key = formKey("plan", plan.id + "-" + index);
+    const rx = ex.prescription ? `<span class="plan-rx">${esc(ex.prescription)}</span>` : `<span class="plan-rx"></span>`;
+    return `<li class="plan-ex">
+      <div class="plan-ex-row">
+        <span class="plan-ex-name">${esc(exerciseTitle(ex))}</span>
+        ${rx}
+        ${formToggle(key, ex.name)}
+      </div>
+      ${formPanel(key, ex.name)}
+    </li>`;
+  }
+
+  function planExerciseList(plan) {
+    return `<ul class="plan-list">${plan.exercises.map((ex, index) => planExerciseRow(plan, ex, index)).join("")}</ul>`;
+  }
+
   function exerciseGroups(exercises) {
     const groups = [];
     exercises.forEach((ex, index) => {
@@ -521,18 +577,18 @@
     let pending = [];
     function flush() {
       if (!pending.length) return;
-      html += `<ul class="list">${pending.map(exerciseLine).join("")}</ul>`;
+      html += `<ul class="plan-list">${pending.map((item) => planExerciseRow(plan, item.ex, item.index)).join("")}</ul>`;
       pending = [];
     }
     groups.forEach((group) => {
       if (!group.block) {
-        group.items.forEach((item) => pending.push(item.ex));
+        group.items.forEach((item) => pending.push(item));
         return;
       }
       flush();
       const rest = group.items[0].ex.restSeconds;
       const step = blockStep(group);
-      html += `<section class="block"><p class="block-label">${esc(step)} · ${esc(group.label)}${rest ? " · rest " + rest + "s" : ""}</p><ul class="list">${group.items.map((item) => exerciseLine(item.ex)).join("")}</ul></section>`;
+      html += `<section class="block"><p class="block-label">${esc(step)} · ${esc(group.label)}${rest ? " · rest " + rest + "s" : ""}</p><ul class="plan-list">${group.items.map((item) => planExerciseRow(plan, item.ex, item.index)).join("")}</ul></section>`;
     });
     flush();
     return html;
@@ -582,7 +638,7 @@
   }
 
   function planCard(plan) {
-    const body = plan.emom ? circuitList(plan) : renderPlanBody(plan);
+    const body = plan.emom ? planCircuitList(plan) : renderPlanBody(plan);
     const cue = plan.cue ? `<p class="fine">${esc(plan.cue)}</p>` : "";
     return `<article class="card">
           <h2>${esc(plan.name)}</h2>
@@ -601,15 +657,18 @@
 
   function renderLoggedExercise(ex, exIndex, minute) {
     const minuteAttr = minute ? ` data-minute="${minute}"` : "";
+    const formId = formKey("workout", String(exIndex));
     let html = `<article class="card ex${ex.optional ? " optional" : ""}"${minuteAttr} data-ex-index="${exIndex}" id="ex-${exIndex}">`;
     html += `<div class="ex-head"><h3>${esc(exerciseTitle(ex))}</h3>`;
     if (ex.optional) html += `<span class="badge">Optional</span>`;
     else if (ex.prescription) html += `<span class="rx">${esc(ex.prescription)}</span>`;
+    html += formToggle(formId, ex.name);
     html += `</div>`;
     if (ex.optional) {
       const lead = ex.note ? ex.note + ". " : "";
       html += `<p class="note">${esc(lead)}10 min. Check it off, or skip into the first block.</p>`;
     } else if (ex.note) html += `<p class="note">${esc(ex.note)}</p>`;
+    html += formPanel(formId, ex.name);
     if (!ex.block && ex.restSeconds) html += `<p class="note">Rest ${esc(String(ex.restSeconds))}s</p>`;
     if (ex.tracking === "check") {
       const set = ex.sets[0];
@@ -956,13 +1015,150 @@
     if (snap) paintClock(snap);
   }
 
+  function formatChartDay(iso) {
+    const date = new Date(iso);
+    if (Number.isNaN(date.getTime())) return "";
+    return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  }
+
+  function formatWeekStart(key) {
+    const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(key || "");
+    if (!match) return "";
+    const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+    return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  }
+
+  function weekWord(count) {
+    return count === 1 ? "week" : "weeks";
+  }
+
+  function renderWeekBars(recent) {
+    const max = Math.max(1, ...recent.map((week) => week.count));
+    return `<div class="week-bars" role="img" aria-label="Workouts per week for the last ${recent.length} weeks">${recent
+      .map((week) => {
+        const height = Math.round((week.count / max) * 100);
+        return `<div class="week-bar">
+          <span class="week-count">${esc(String(week.count))}</span>
+          <span class="week-track"><span class="week-fill" style="height:${height}%"></span></span>
+          <span class="week-label">${esc(formatWeekStart(week.start))}</span>
+        </div>`;
+      })
+      .join("")}</div>`;
+  }
+
+  function renderProgressChart(series) {
+    const usable = (series.points || []).filter((point) => point.value != null && Number.isFinite(point.value));
+    if (!series.points || !series.points.length) {
+      return `<p class="empty">Log this exercise to see progress over time.</p>`;
+    }
+    if (!usable.length) {
+      return `<p class="empty">No weight logged for this exercise. Switch to Total Volume to see reps over time.</p>`;
+    }
+    const width = 320;
+    const height = 168;
+    const pad = { l: 42, r: 12, t: 16, b: 30 };
+    const innerW = width - pad.l - pad.r;
+    const innerH = height - pad.t - pad.b;
+    const values = usable.map((point) => point.value);
+    const maxV = Math.max.apply(null, values);
+    const span = maxV > 0 ? maxV : 1;
+    function xAt(index) {
+      if (usable.length === 1) return pad.l + innerW / 2;
+      return pad.l + (innerW * index) / (usable.length - 1);
+    }
+    function yAt(value) {
+      return pad.t + innerH - (value / span) * innerH;
+    }
+    const coords = usable.map((point, index) => [xAt(index), yAt(point.value)]);
+    const line =
+      coords.length > 1
+        ? `<polyline class="chart-line" fill="none" points="${coords.map((pair) => pair[0].toFixed(1) + "," + pair[1].toFixed(1)).join(" ")}" />`
+        : "";
+    const dots = coords
+      .map(
+        (pair, index) =>
+          `<circle class="chart-dot" cx="${pair[0].toFixed(1)}" cy="${pair[1].toFixed(1)}" r="4"><title>${esc(formatChartDay(usable[index].at))} · ${esc(String(usable[index].value))}</title></circle>`
+      )
+      .join("");
+    const yTicks = [maxV, maxV / 2, 0]
+      .map((tick) => {
+        const y = yAt(tick);
+        const label = String(M.roundWeight(tick));
+        return `<text class="chart-axis" x="${pad.l - 6}" y="${(y + 3).toFixed(1)}" text-anchor="end">${esc(label)}</text>
+          <line class="chart-grid" x1="${pad.l}" y1="${y.toFixed(1)}" x2="${width - pad.r}" y2="${y.toFixed(1)}" />`;
+      })
+      .join("");
+    const first = usable[0];
+    const last = usable[usable.length - 1];
+    const xLabels =
+      usable.length === 1
+        ? `<text class="chart-axis" x="${xAt(0).toFixed(1)}" y="${height - 8}" text-anchor="middle">${esc(formatChartDay(first.at))}</text>`
+        : `<text class="chart-axis" x="${pad.l}" y="${height - 8}" text-anchor="start">${esc(formatChartDay(first.at))}</text>
+           <text class="chart-axis" x="${width - pad.r}" y="${height - 8}" text-anchor="end">${esc(formatChartDay(last.at))}</text>`;
+    const unitNote =
+      series.metric === "weight"
+        ? "Max weight (" + series.unit + ")"
+        : series.points.some((point) => point.maxWeight != null)
+          ? "Total volume (" + series.unit + " × reps)"
+          : "Total volume (reps)";
+    const singleNote = usable.length === 1 ? `<p class="fine">One session logged. Add another to draw a trend line.</p>` : "";
+    return `<svg class="progress-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(series.exercise)} ${esc(unitNote)}">
+        ${yTicks}
+        ${line}
+        ${dots}
+        ${xLabels}
+      </svg>
+      <p class="fine">${esc(unitNote)}</p>
+      ${singleNote}`;
+  }
+
+  function renderProgressSummary() {
+    const weeks = M.weeklyConsistency(state.history, new Date(), 8);
+    const names = M.chartExerciseNames(state.history);
+    if (!chartExercise || names.indexOf(chartExercise) === -1) chartExercise = names[0] || "";
+    const series = chartExercise
+      ? M.chartSeries(state.history, chartExercise, { metric: chartMetric, unit: state.settings.unit })
+      : { exercise: "", metric: chartMetric, unit: state.settings.unit, points: [], empty: true, single: false };
+    let html = `<article class="card streak-card">
+      <p class="kicker">Weekly consistency</p>
+      <div class="streak-stats">
+        <div><strong>${esc(String(weeks.current))}</strong><span>Current streak · ${esc(weekWord(weeks.current))}</span></div>
+        <div><strong>${esc(String(weeks.best))}</strong><span>Best streak · ${esc(weekWord(weeks.best))}</span></div>
+      </div>
+      ${renderWeekBars(weeks.recent)}
+      <p class="fine">A week counts when you finish at least one workout. Weeks start on Monday.</p>
+    </article>`;
+    html += `<article class="card chart-card">
+      <p class="kicker">Exercise progress</p>`;
+    if (!names.length) {
+      html += `<p class="empty">Finish a workout with logged sets to chart weight or volume.</p>`;
+    } else {
+      html += `<label class="field chart-select"><span>Exercise</span>
+        <select data-action="chart-exercise" aria-label="Exercise for progress chart">
+          ${names
+            .map((name) => `<option value="${esc(name)}"${name === chartExercise ? " selected" : ""}>${esc(name)}</option>`)
+            .join("")}
+        </select>
+      </label>
+      <div class="segment chart-metric" role="group" aria-label="Chart metric">
+        <button type="button" data-action="chart-metric" data-metric="weight" class="${chartMetric === "weight" ? "active" : ""}" aria-pressed="${chartMetric === "weight" ? "true" : "false"}">Max Weight</button>
+        <button type="button" data-action="chart-metric" data-metric="volume" class="${chartMetric === "volume" ? "active" : ""}" aria-pressed="${chartMetric === "volume" ? "true" : "false"}">Total Volume</button>
+      </div>
+      ${renderProgressChart(series)}`;
+    }
+    html += `</article>`;
+    return html;
+  }
+
   function renderProgress() {
-    let html = `<h1>Progress</h1><p class="lede">Finished workouts, newest first.</p>`;
+    let html = `<h1>Progress</h1><p class="lede">Streaks, exercise charts, and finished workouts.</p>`;
+    html += renderProgressSummary();
     if (!state.history.length) {
       html += `<p class="empty">Nothing logged yet. Finish a workout and it will show up here.</p>`;
       main.innerHTML = html;
       return;
     }
+    html += `<p class="section-label">History</p>`;
     state.history.forEach((session) => {
       const open = expandedId === session.id;
       html += `<article class="card history-item">
@@ -1058,13 +1254,34 @@
     return "";
   }
 
+  function writeTabHash(next, mode) {
+    const hash = M.tabHash(next);
+    if (location.hash === hash) return;
+    if (mode === "push") history.pushState({ tab: next }, "", hash);
+    else history.replaceState({ tab: next }, "", hash);
+  }
+
+  function setTab(next, mode) {
+    tab = M.parseTab(next);
+    writeTabHash(tab, mode || "push");
+    render();
+  }
+
+  function syncTabFromLocation() {
+    const next = M.parseTab(location.hash);
+    if (next === tab && location.hash === M.tabHash(next)) return;
+    tab = next;
+    if (location.hash !== M.tabHash(tab)) writeTabHash(tab, "replace");
+    render();
+  }
+
   function render() {
     if (tab === "today") renderToday();
     else if (tab === "workout") renderWorkout();
     else if (tab === "progress") renderProgress();
     else renderPlans();
     if (!persist) main.insertAdjacentHTML("afterbegin", banner());
-    document.querySelectorAll("[data-tab]").forEach((button) => {
+    document.querySelectorAll(".tabs [data-tab]").forEach((button) => {
       const on = button.dataset.tab === tab;
       button.classList.toggle("active", on);
       if (on) button.setAttribute("aria-current", "page");
@@ -1072,7 +1289,7 @@
     });
     const dot = document.getElementById("workout-dot");
     if (dot) dot.hidden = !state.active;
-    if (location.hash !== "#" + tab) history.replaceState(null, "", "#" + tab);
+    document.body.classList.toggle("in-workout", !!(state.active && tab === "workout"));
     if (renderedTab !== tab) {
       renderedTab = tab;
       main.scrollTop = 0;
@@ -1130,9 +1347,8 @@
     });
     if (!timer.running && plan.format !== "emom" && plan.format !== "flow") setDuration(plan.restDefault);
     save();
-    tab = "workout";
     closeSheets();
-    render();
+    setTab("workout", tab === "workout" ? "replace" : "push");
   }
 
   function finish() {
@@ -1149,8 +1365,7 @@
     clearEmom();
     expandedId = session.id;
     save();
-    tab = "progress";
-    render();
+    setTab("progress", "push");
     toast("Workout saved");
   }
 
@@ -1323,8 +1538,8 @@
     if (!button) return;
     const action = button.dataset.action;
     if (action === "tab") {
-      tab = TABS.includes(button.dataset.tab) ? button.dataset.tab : "today";
-      render();
+      const next = M.parseTab(button.dataset.tab);
+      setTab(next, next === tab ? "replace" : "push");
       return;
     }
     if (action === "open-timer") {
@@ -1436,6 +1651,17 @@
       render();
       return;
     }
+    if (action === "toggle-form") {
+      const key = button.dataset.form || "";
+      openForm = openForm === key ? null : key;
+      render();
+      return;
+    }
+    if (action === "chart-metric") {
+      chartMetric = button.dataset.metric === "volume" ? "volume" : "weight";
+      render();
+      return;
+    }
     if (action === "delete-history") {
       const session = state.history.find((item) => item.id === button.dataset.id);
       if (!session) return;
@@ -1509,6 +1735,13 @@
     const input = event.target;
     if (input && input.dataset && input.dataset.field) onField(input);
   });
+  document.body.addEventListener("change", (event) => {
+    const el = event.target;
+    if (el && el.dataset && el.dataset.action === "chart-exercise") {
+      chartExercise = el.value;
+      render();
+    }
+  });
   document.getElementById("import-file").addEventListener("change", (event) => {
     const file = event.target.files && event.target.files[0];
     event.target.value = "";
@@ -1577,8 +1810,10 @@
   window.addEventListener("pageshow", onForeground);
   window.addEventListener("pagehide", persistEmom);
 
-  const initial = location.hash.replace("#", "");
-  if (TABS.includes(initial)) tab = initial;
+  tab = M.parseTab(location.hash);
+  writeTabHash(tab, "replace");
+  window.addEventListener("hashchange", syncTabFromLocation);
+  window.addEventListener("popstate", syncTabFromLocation);
   state = load();
   settleSessionClock();
   restoreEmom();
