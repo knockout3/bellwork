@@ -985,6 +985,7 @@
       html += `<p class="meta">${esc(clockNote)} · <button type="button" class="linkish" data-action="open-timer">Open rest timer</button></p>`;
     } else {
       html += `<p class="meta">Rest default ${esc(String(session.restDefault))}s · <button type="button" class="linkish" data-action="open-timer">Open rest timer</button></p>`;
+      if (plan && plan.cue) html += `<p class="fine">${esc(plan.cue)}</p>`;
     }
     exerciseGroups(session.exercises).forEach((group) => {
       if (group.block) {

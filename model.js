@@ -335,6 +335,27 @@
       ],
     },
     {
+      id: "muscle-freak",
+      group: "standalone",
+      name: "Full Body Kettlebell (Muscle Freak)",
+      rounds: 5,
+      restLabel: "2–3 min",
+      restDefault: 150,
+      summary: "5 rounds · rest 2–3 min · one kettlebell",
+      cue: "Drive from the hips on the swings and cleans.",
+      exercises: [
+        { name: "Rows", prescription: "5", tracking: "reps", target: 5 },
+        { name: "Cleans", prescription: "5", tracking: "reps", target: 5 },
+        { name: "Swings", prescription: "5", tracking: "reps", target: 5 },
+        { name: "Goblet squats", prescription: "5", tracking: "reps", target: 5 },
+        { name: "Biceps curls", prescription: "5", tracking: "reps", target: 5 },
+        { name: "Triceps extensions", prescription: "5", tracking: "reps", target: 5 },
+        { name: "Pullovers", prescription: "5", tracking: "reps", target: 5 },
+        { name: "Alternating halos", prescription: "10", tracking: "reps", target: 10 },
+        { name: "Push-ups", prescription: "10", tracking: "reps", target: 10, weighted: false },
+      ],
+    },
+    {
       id: "kb-warmup",
       group: "warmup",
       name: "Kettlebell warm-up",
@@ -1203,8 +1224,18 @@
       "Curl without swinging the torso or letting the elbows drift forward.",
       "Lower until the arms are long; keep the wrists neutral.",
     ],
+    "Biceps curls": [
+      "Stand tall, elbows pinned near the sides, and hold the kettlebell with both hands.",
+      "Curl without swinging the torso or letting the elbows drift forward.",
+      "Lower until the arms are long; keep the wrists neutral.",
+    ],
     "Overhead triceps extensions": [
       "Hold the bell overhead or behind the head with elbows pointing forward.",
+      "Bend only at the elbows to lower the bell behind the head.",
+      "Extend without flaring the elbows or arching the lower back.",
+    ],
+    "Triceps extensions": [
+      "Hold the kettlebell overhead or behind the head with elbows pointing forward.",
       "Bend only at the elbows to lower the bell behind the head.",
       "Extend without flaring the elbows or arching the lower back.",
     ],
@@ -1212,6 +1243,11 @@
       "Hold the bell by the horns at chest height, close to the body.",
       "Circle the bell around the head slowly, keeping the ribs down.",
       "Move from the shoulders; do not crank the neck or lean away.",
+    ],
+    "Alternating halos": [
+      "Hold the bell by the horns at chest height, close to the body.",
+      "Circle the bell around the head, then reverse direction on the next rep.",
+      "Keep the ribs down and move from the shoulders, not the neck.",
     ],
     Cleans: [
       "Hike the bell, then snap the hips so the bell travels close to the body.",
