@@ -10,6 +10,31 @@
   const EXPORT_STORAGE_KEY = "bellwork.exportedAt";
   const BACKUP_STALE_MS = 14 * 24 * 60 * 60 * 1000;
   const LB_PER_KG = 2.2046226218;
+  const TABS = ["today", "workout", "progress", "plans"];
+  const TAB_ALIASES = {
+    train: "workout",
+    log: "workout",
+    history: "progress",
+    charts: "progress",
+    guides: "plans",
+    guide: "plans",
+    programs: "plans",
+  };
+
+  function parseTab(value) {
+    const raw = String(value == null ? "" : value)
+      .trim()
+      .replace(/^#/, "")
+      .split(/[/?#]/)[0]
+      .toLowerCase();
+    if (TABS.indexOf(raw) !== -1) return raw;
+    if (TAB_ALIASES[raw]) return TAB_ALIASES[raw];
+    return "today";
+  }
+
+  function tabHash(tab) {
+    return "#" + parseTab(tab);
+  }
 
   const FIT_FOR_GOLF = {
     name: "Fit For Golf — 30 Minute Gym",
@@ -1840,5 +1865,8 @@
     chartExerciseNames: chartExerciseNames,
     weeklyConsistency: weeklyConsistency,
     weekKey: weekKey,
+    TABS: TABS,
+    parseTab: parseTab,
+    tabHash: tabHash,
   };
 });

@@ -8,6 +8,8 @@ Open `index.html`, or serve this folder (`python3 -m http.server`) and add it to
 
 ## Screens
 
+A floating tab bar keeps the four main sections one tap away: **Today**, **Workout**, **Progress**, and **Plans**. Settings and the rest timer stay in the header. Deep links use `#today`, `#workout`, `#progress`, and `#plans`.
+
 - **Today** — the next strength day (Day 1 → Day 2 → Day 3), today's 5-minute dumbbell, the standalone 30-minute full body, Fit For Golf, and the warm-ups
 - **Workout** — log sets, reps, and weight. Monday–Saturday dumbbell days run a 5-minute alternating EMOM; Sunday is a 5-minute mobility flow. The 30-minute full body has its own 60-second EMOM clock
 - **Progress** — weekly streaks, an exercise weight/volume chart, and history of finished workouts

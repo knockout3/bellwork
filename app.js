@@ -7,7 +7,6 @@
     return;
   }
 
-  const TABS = ["today", "workout", "progress", "plans"];
   let state = M.emptyState();
   let persist = true;
   let recovery = false;
@@ -1255,13 +1254,34 @@
     return "";
   }
 
+  function writeTabHash(next, mode) {
+    const hash = M.tabHash(next);
+    if (location.hash === hash) return;
+    if (mode === "push") history.pushState({ tab: next }, "", hash);
+    else history.replaceState({ tab: next }, "", hash);
+  }
+
+  function setTab(next, mode) {
+    tab = M.parseTab(next);
+    writeTabHash(tab, mode || "push");
+    render();
+  }
+
+  function syncTabFromLocation() {
+    const next = M.parseTab(location.hash);
+    if (next === tab && location.hash === M.tabHash(next)) return;
+    tab = next;
+    if (location.hash !== M.tabHash(tab)) writeTabHash(tab, "replace");
+    render();
+  }
+
   function render() {
     if (tab === "today") renderToday();
     else if (tab === "workout") renderWorkout();
     else if (tab === "progress") renderProgress();
     else renderPlans();
     if (!persist) main.insertAdjacentHTML("afterbegin", banner());
-    document.querySelectorAll("[data-tab]").forEach((button) => {
+    document.querySelectorAll(".tabs [data-tab]").forEach((button) => {
       const on = button.dataset.tab === tab;
       button.classList.toggle("active", on);
       if (on) button.setAttribute("aria-current", "page");
@@ -1269,7 +1289,7 @@
     });
     const dot = document.getElementById("workout-dot");
     if (dot) dot.hidden = !state.active;
-    if (location.hash !== "#" + tab) history.replaceState(null, "", "#" + tab);
+    document.body.classList.toggle("in-workout", !!(state.active && tab === "workout"));
     if (renderedTab !== tab) {
       renderedTab = tab;
       main.scrollTop = 0;
@@ -1327,9 +1347,8 @@
     });
     if (!timer.running && plan.format !== "emom" && plan.format !== "flow") setDuration(plan.restDefault);
     save();
-    tab = "workout";
     closeSheets();
-    render();
+    setTab("workout", tab === "workout" ? "replace" : "push");
   }
 
   function finish() {
@@ -1346,8 +1365,7 @@
     clearEmom();
     expandedId = session.id;
     save();
-    tab = "progress";
-    render();
+    setTab("progress", "push");
     toast("Workout saved");
   }
 
@@ -1520,8 +1538,8 @@
     if (!button) return;
     const action = button.dataset.action;
     if (action === "tab") {
-      tab = TABS.includes(button.dataset.tab) ? button.dataset.tab : "today";
-      render();
+      const next = M.parseTab(button.dataset.tab);
+      setTab(next, next === tab ? "replace" : "push");
       return;
     }
     if (action === "open-timer") {
@@ -1792,8 +1810,10 @@
   window.addEventListener("pageshow", onForeground);
   window.addEventListener("pagehide", persistEmom);
 
-  const initial = location.hash.replace("#", "");
-  if (TABS.includes(initial)) tab = initial;
+  tab = M.parseTab(location.hash);
+  writeTabHash(tab, "replace");
+  window.addEventListener("hashchange", syncTabFromLocation);
+  window.addEventListener("popstate", syncTabFromLocation);
   state = load();
   settleSessionClock();
   restoreEmom();
